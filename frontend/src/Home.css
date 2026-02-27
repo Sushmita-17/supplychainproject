@@ -1,0 +1,60 @@
+/* src/Home.css */
+.home-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  background: linear-gradient(to right, #2980b9, #6dd5fa);
+  color: #fff;
+  text-align: center;
+  padding: 20px;
+}
+
+.home-content h1 {
+  font-size: 2.5rem;
+  margin-bottom: 10px;
+}
+
+.home-content p {
+  font-size: 1.2rem;
+  margin-bottom: 20px;
+}
+
+.home-buttons .btn {
+  margin: 0 10px;
+  padding: 10px 25px;
+  border-radius: 5px;
+  text-decoration: none;
+  color: #fff;
+  font-weight: bold;
+  transition: 0.3s;
+}
+
+.login-btn {
+  background-color: #27ae60;
+}
+
+.login-btn:hover {
+  background-color: #2ecc71;
+}
+
+.register-btn {
+  background-color: #e67e22;
+}
+
+.register-btn:hover {
+  background-color: #f39c12;
+}
+
+@media (max-width: 600px) {
+  .home-content h1 {
+    font-size: 2rem;
+  }
+  .home-content p {
+    font-size: 1rem;
+  }
+  .home-buttons .btn {
+    display: block;
+    margin: 10px auto;
+  }
+}

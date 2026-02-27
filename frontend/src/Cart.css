@@ -1,0 +1,37 @@
+/* src/Cart.css */
+.cart-container {
+  padding: 30px;
+  font-family: 'Segoe UI', sans-serif;
+}
+
+.cart-item {
+  background: #fff;
+  padding: 15px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  box-shadow: 0 5px 10px rgba(0,0,0,0.05);
+}
+
+.cart-container h2 {
+  margin-bottom: 20px;
+}
+
+.cart-container h3 {
+  margin-top: 20px;
+}
+
+.cart-container button {
+  margin-top: 15px;
+  padding: 10px 20px;
+  background: #2ecc71;
+  border: none;
+  border-radius: 5px;
+  color: #fff;
+  cursor: pointer;
+}
+
+.cart-container button:hover {
+  opacity: 0.9;
+}

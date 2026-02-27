@@ -1,4 +1,3 @@
-/* Login.css - Register.css */
 * {
 margin: 0;
 padding: 0;
@@ -8,11 +7,11 @@ box-sizing: border-box;
 body {
 font-family: 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
- min-height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 20px;
+min-height: 100vh;
+display: flex;
+justify-content: center;
+align-items: center;
+padding: 20px;
 }
 
 .register-page {
@@ -192,7 +191,7 @@ background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   }
 }
 
-/* Responsive Design */
+
 @media (max-width: 480px) {
   .register-card {
     padding: 40px 30px;
@@ -227,7 +226,7 @@ background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     text-decoration: underline;
 }
 
-/* Form buttons container */
+
 .form-buttons {
     display: flex;
     flex-direction: column;
@@ -255,7 +254,7 @@ background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     color: white;
 }
 
-/* Disabled button */
+
 .register-btn:disabled {
     background: #a0aec0;
     cursor: not-allowed;

@@ -1,4 +1,3 @@
-// src/pages/Shipments.js
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import API from '../utils/api';

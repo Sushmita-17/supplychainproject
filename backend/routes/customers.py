@@ -1,0 +1,173 @@
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from functools import wraps
+from flask import Blueprint, request, jsonify
+from db import query
+from auth_helper import token_required
+
+customers_bp = Blueprint('customers', __name__)
+
+
+def admin_only(f):
+    @wraps(f)
+    def decorated(current_user, *args, **kwargs):
+        role = (current_user.get('role') or '').lower()
+        if role != 'admin':
+            return jsonify({'error': 'Access denied. Admins only.'}), 403
+        return f(current_user, *args, **kwargs)
+    return decorated
+
+
+def admin_or_staff(f):
+    @wraps(f)
+    def decorated(current_user, *args, **kwargs):
+        role = (current_user.get('role') or '').lower()
+        if role not in ('admin', 'staff'):
+            return jsonify({'error': 'Access denied. Admin or Staff only.'}), 403
+        return f(current_user, *args, **kwargs)
+    return decorated
+@customers_bp.route('/', methods=['GET'])
+@token_required
+@admin_or_staff
+def get_all(current_user):
+    
+    items = query("SELECT * FROM customers ORDER BY name")
+    return jsonify({'items': items or [], 'total': len(items or [])})
+
+
+#  GET ONE CUSTOMER — admin & staff only 
+@customers_bp.route('/<int:id>', methods=['GET'])
+@token_required
+@admin_or_staff
+def get_one(current_user, id):
+    item = query(
+        "SELECT * FROM v_customer_summary WHERE id=%s", (id,), fetchone=True
+    )
+    if not item:
+        return jsonify({'error': 'Not found'}), 404
+    return jsonify(item)
+
+
+
+@customers_bp.route('/', methods=['POST'])
+@token_required
+@admin_or_staff
+def create(current_user):
+    d = request.json
+    if not d or not d.get('name'):
+        return jsonify({'error': 'Name required'}), 400
+
+    uid = query("""
+        INSERT INTO customers (name, email, phone, address, customer_type)
+        VALUES (%s, %s, %s, %s, %s)
+    """, (
+        d['name'],
+        d.get('email', ''),
+        d.get('phone', ''),
+        d.get('address', ''),
+        d.get('customer_type', 'retail')
+    ), commit=True)
+
+    return jsonify({'message': 'Customer created', 'id': uid}), 201
+@customers_bp.route('/<int:id>', methods=['PUT'])
+@token_required
+@admin_only
+def update(current_user, id):
+    existing = query(
+        "SELECT * FROM customers WHERE id=%s", (id,), fetchone=True
+    )
+    if not existing:
+        return jsonify({'error': 'Customer not found'}), 404
+
+    d = request.json or {}
+    query("""
+        UPDATE customers SET
+            name          = %s,
+            email         = %s,
+            phone         = %s,
+            address       = %s,
+            customer_type = %s
+        WHERE id = %s
+    """, (
+        d.get('name',          existing['name']),
+        d.get('email',         existing['email']),
+        d.get('phone',         existing['phone']),
+        d.get('address',       existing['address']),
+        d.get('customer_type', existing['customer_type']),
+        id
+    ), commit=True)
+
+    return jsonify({'message': 'Customer updated'})
+
+@customers_bp.route('/<int:id>', methods=['DELETE'])
+@token_required
+@admin_only
+def delete(current_user, id):
+    existing = query(
+        "SELECT * FROM customers WHERE id=%s", (id,), fetchone=True
+    )
+    if not existing:
+        return jsonify({'error': 'Customer not found'}), 404
+
+    active_sales = query("""
+        SELECT COUNT(*) AS cnt FROM sales
+        WHERE customer_id = %s AND payment_status != 'paid'
+    """, (id,), fetchone=True)
+
+    if active_sales and active_sales['cnt'] > 0:
+        return jsonify({
+            'error': f"Cannot delete — customer has {active_sales['cnt']} unpaid sale(s). Resolve them first."
+        }), 400
+
+    query("DELETE FROM customers WHERE id=%s", (id,), commit=True)
+    return jsonify({'message': 'Customer deleted'})
+
+@customers_bp.route('/summary', methods=['GET'])
+@token_required
+@admin_or_staff
+def summary(current_user):
+    items = query(
+        "SELECT * FROM v_customer_summary ORDER BY total_spent DESC"
+    )
+    return jsonify({'items': items or []})
+@customers_bp.route('/<int:id>/history', methods=['GET'])
+@token_required
+@admin_or_staff
+def purchase_history(current_user, id):
+    customer = query(
+        "SELECT * FROM customers WHERE id=%s", (id,), fetchone=True
+    )
+    if not customer:
+        return jsonify({'error': 'Customer not found'}), 404
+
+    sales = query("""
+        SELECT s.*, i.name AS product_name,
+        p.txn_id, p.status AS payment_status_detail,
+        p.method AS payment_method_detail
+        FROM sales s
+        LEFT JOIN inventory i ON s.product_id = i.id
+        LEFT JOIN payments  p ON p.sale_id    = s.id
+        WHERE s.customer_id = %s
+        ORDER BY s.sale_date DESC
+    """, (id,))
+
+    totals = query("""
+        SELECT
+            COALESCE(SUM(total_amount), 0) AS total_spent,
+            COUNT(*) AS total_orders,
+            COALESCE(SUM(CASE WHEN payment_status = 'paid'
+            THEN total_amount ELSE 0 END), 0) AS paid,
+            COALESCE(SUM(CASE WHEN payment_status != 'paid'
+            THEN total_amount ELSE 0 END), 0) AS unpaid
+        FROM sales
+        WHERE customer_id = %s
+    """, (id,), fetchone=True)
+
+    return jsonify({
+        'customer':     customer,
+        'sales':        sales or [],
+        'total_spent':  float(totals['total_spent'])  if totals else 0.0,
+        'total_orders': totals['total_orders']         if totals else 0,
+        'paid':         float(totals['paid'])          if totals else 0.0,
+        'unpaid':       float(totals['unpaid'])        if totals else 0.0,
+    })

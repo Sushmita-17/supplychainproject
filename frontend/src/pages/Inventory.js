@@ -1,0 +1,364 @@
+import { AlertTriangle, Download, Edit2, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import { useParams, useSearchParams } from 'react-router-dom';
+import API from '../utils/api';
+
+const CATEGORIES = ['All','Bed','Chair','Sofa','Table','Desk'];
+const LOCATIONS  = ['All','Urban','Suburban','Rural'];
+const BRANDS     = ['All','BrandA','BrandB','BrandC','BrandD'];
+const SEASONS    = ['Spring','Summer','Fall','Winter'];
+const MATERIALS  = ['Wood','Metal','Glass','Plastic','Fabric'];
+const COLORS     = ['Red','Blue','Green','Black','White','Brown','Gray'];
+
+const CATEGORY_ICONS = { Bed:'🛏', Chair:'🪑', Sofa:'🛋', Table:'🪵', Desk:'🖥', All:'📦' };
+
+function Modal({ title, onClose, children }) {
+  return (
+    <div style={s.overlay} onClick={e => e.target === e.currentTarget && onClose()}>
+      <div style={s.modal}>
+        <div style={s.modalHeader}>
+          <h3 style={s.modalTitle}>{title}</h3>
+          <button onClick={onClose} style={s.closeBtn}>✕</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const EMPTY = { name:'', category:'Bed', material:'Wood', color:'Brown', location:'Urban', season:'Spring', store_type:'Retail', brand:'BrandA', price:'', cost:'', stock_quantity:'', reorder_point:'10', discount_percentage:'0', delivery_days:'7' };
+
+export default function Inventory() {
+  const { category: urlCategory } = useParams();
+  const [searchParams] = useSearchParams();
+
+  const [items, setItems] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState(urlCategory || 'All');
+  const [location, setLocation] = useState('All');
+  const [brand, setBrand] = useState('All');
+  const [showModal, setShowModal] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(EMPTY);
+  const [saving, setSaving] = useState(false);
+  const [lowStockOnly, setLowStockOnly] = useState(searchParams.get('low_stock') === 'true');
+  const PER_PAGE = 20;
+
+  const fetchItems = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = { page, per_page: PER_PAGE };
+      if (search) params.search = search;
+      if (category !== 'All') params.category = category;
+      if (location !== 'All') params.location = location;
+      if (brand !== 'All') params.brand = brand;
+      if (lowStockOnly) params.low_stock = 'true';
+      const r = await API.get('/inventory', { params });
+      setItems(r.data.items);
+      setTotal(r.data.total);
+    } finally { setLoading(false); }
+  }, [page, search, category, location, brand, lowStockOnly]);
+
+  useEffect(() => { fetchItems(); }, [fetchItems]);
+  useEffect(() => { API.get('/inventory/stats').then(r => setStats(r.data)).catch(() => {}); }, []);
+  useEffect(() => { if (urlCategory) setCategory(urlCategory); }, [urlCategory]);
+
+  const openAdd = () => { setEditing(null); setForm(EMPTY); setShowModal(true); };
+  const openEdit = item => { setEditing(item); setForm({ ...item }); setShowModal(true); };
+
+  const save = async e => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      if (editing) {
+        await API.put(`/inventory/${editing.id}`, form);
+        toast.success('Product updated');
+      } else {
+        await API.post('/inventory', form);
+        toast.success('Product added');
+      }
+      setShowModal(false);
+      fetchItems();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Error saving');
+    } finally { setSaving(false); }
+  };
+
+  const del = async item => {
+    if (!window.confirm(`Delete "${item.name}"?`)) return;
+    try {
+      await API.delete(`/inventory/${item.id}`);
+      toast.success('Deleted');
+      fetchItems();
+    } catch { toast.error('Delete failed'); }
+  };
+
+  const exportCSV = () => window.open('http://localhost:5000/api/reports/export/csv?type=inventory', '_blank');
+  const autoReorder = async () => {
+    try {
+      const r = await API.post('/reorder/auto');
+      toast.success(r.data.message);
+    } catch { toast.error('Auto reorder failed'); }
+  };
+
+  const stockStatus = item => {
+    if (item.stock_quantity === 0) return { label:'Out of Stock', color:'#ef4444' };
+    if (item.stock_quantity <= item.reorder_point) return { label:'Low Stock', color:'#f59e0b' };
+    if (item.stock_quantity <= item.reorder_point * 2) return { label:'Medium', color:'#06b6d4' };
+    return { label:'In Stock', color:'#10b981' };
+  };
+
+  const totalPages = Math.ceil(total / PER_PAGE);
+
+  return (
+    <div style={s.page}>
+      {/* Header */}
+      <div style={s.header}>
+        <div>
+          <h1 style={s.h1}>{CATEGORY_ICONS[category] || '📦'} Inventory {category !== 'All' ? `— ${category}s` : ''}</h1>
+          <p style={s.sub}>{total} products • {stats?.stats?.low_stock_count || 0} low stock</p>
+        </div>
+        <div style={s.actions}>
+          <button onClick={autoReorder} style={s.btnSecondary}><RefreshCw size={16}/> Auto Reorder</button>
+          <button onClick={exportCSV} style={s.btnSecondary}><Download size={16}/> Export CSV</button>
+          <button onClick={openAdd} style={s.btnPrimary}><Plus size={16}/> Add Product</button>
+        </div>
+      </div>
+
+      {/* Stats cards */}
+      {stats && (
+        <div style={s.statsRow}>
+          {[
+            { label:'Total Products', val: stats.stats?.total_products || 0, color:'#3b82f6' },
+            { label:'Total Stock', val: (stats.stats?.total_stock || 0).toLocaleString(), color:'#10b981' },
+            { label:'Stock Value', val: `$${Number(stats.stats?.total_value||0).toLocaleString('en',{maximumFractionDigits:0})}`, color:'#8b5cf6' },
+            { label:'Low Stock', val: stats.stats?.low_stock_count || 0, color:'#ef4444' },
+          ].map(c => (
+            <div key={c.label} style={{ ...s.statCard, borderTop:`3px solid ${c.color}` }}>
+              <div style={{ color: c.color, fontSize:22, fontWeight:700 }}>{c.val}</div>
+              <div style={s.statLabel}>{c.label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Category tabs */}
+      <div style={s.tabs}>
+        {CATEGORIES.map(cat => (
+          <button key={cat} onClick={() => { setCategory(cat); setPage(1); }}
+            style={{ ...s.tab, ...(category === cat ? s.tabActive : {}) }}>
+            {CATEGORY_ICONS[cat]} {cat}
+          </button>
+        ))}
+        <button onClick={() => setLowStockOnly(!lowStockOnly)}
+          style={{ ...s.tab, ...(lowStockOnly ? { background:'rgba(239,68,68,0.15)', color:'#ef4444', border:'1px solid rgba(239,68,68,0.3)' } : {}) }}>
+          <AlertTriangle size={14}/> Low Stock
+        </button>
+      </div>
+
+      {/* Filters */}
+      <div style={s.filters}>
+        <div style={s.searchWrap}>
+          <Search size={16} style={s.searchIcon} />
+          <input style={s.searchInput} placeholder="Search products, SKU..." value={search}
+            onChange={e => { setSearch(e.target.value); setPage(1); }} />
+        </div>
+        {[['Location', LOCATIONS, location, v => { setLocation(v); setPage(1); }],
+          ['Brand', BRANDS, brand, v => { setBrand(v); setPage(1); }]].map(([label, opts, val, setter]) => (
+          <select key={label} value={val} onChange={e => setter(e.target.value)} style={s.select}>
+            {opts.map(o => <option key={o} value={o}>{o === 'All' ? `All ${label}s` : o}</option>)}
+          </select>
+        ))}
+      </div>
+
+      {/* Table */}
+      <div style={s.tableWrap}>
+        {loading ? (
+          <div style={s.loading}>Loading inventory...</div>
+        ) : (
+          <table style={s.table}>
+            <thead>
+              <tr>{['SKU','Product','Category','Material','Color','Location','Brand','Price','Cost','Stock','Reorder','Status','Actions'].map(h => (
+                <th key={h} style={s.th}>{h}</th>
+              ))}</tr>
+            </thead>
+            <tbody>
+              {items.map(item => {
+                const st = stockStatus(item);
+                return (
+                  <tr key={item.id} style={s.tr}>
+                    <td style={{ ...s.td, color:'#64748b', fontSize:11 }}>{item.sku}</td>
+                    <td style={s.td}>
+                      <div style={s.productName}>{item.name}</div>
+                      <div style={s.productSub}>{item.season} • {item.store_type}</div>
+                    </td>
+                    <td style={s.td}><span style={s.catBadge}>{CATEGORY_ICONS[item.category]} {item.category}</span></td>
+                    <td style={s.td}>{item.material}</td>
+                    <td style={s.td}>
+                      <div style={{ display:'flex', alignItems:'center', gap:6 }}>
+                        <div style={{ width:12, height:12, borderRadius:'50%', background:item.color?.toLowerCase() || '#888', border:'1px solid #475569' }}/>
+                        {item.color}
+                      </div>
+                    </td>
+                    <td style={s.td}>{item.location}</td>
+                    <td style={s.td}>{item.brand}</td>
+                    <td style={{ ...s.td, fontWeight:600, color:'#f1f5f9' }}>${Number(item.price).toFixed(2)}</td>
+                    <td style={{ ...s.td, color:'#94a3b8' }}>${Number(item.cost).toFixed(2)}</td>
+                    <td style={{ ...s.td, fontWeight:600 }}>{item.stock_quantity}</td>
+                    <td style={{ ...s.td, color:'#64748b' }}>{item.reorder_point}</td>
+                    <td style={s.td}>
+                      <span style={{ ...s.statusBadge, background: st.color + '22', color: st.color }}>{st.label}</span>
+                    </td>
+                    <td style={s.td}>
+                      <div style={s.rowActions}>
+                        <button onClick={() => openEdit(item)} style={s.editBtn}><Edit2 size={14}/></button>
+                        <button onClick={() => del(item)} style={s.delBtn}><Trash2 size={14}/></button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {items.length === 0 && (
+                <tr><td colSpan={13} style={{ ...s.td, textAlign:'center', padding:40, color:'#475569' }}>No products found</td></tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div style={s.pagination}>
+          <button disabled={page === 1} onClick={() => setPage(p => p-1)} style={s.pageBtn}>← Prev</button>
+          <span style={s.pageInfo}>Page {page} of {totalPages} ({total} items)</span>
+          <button disabled={page === totalPages} onClick={() => setPage(p => p+1)} style={s.pageBtn}>Next →</button>
+        </div>
+      )}
+
+      {/* Add/Edit Modal */}
+      {showModal && (
+        <Modal title={editing ? 'Edit Product' : 'Add New Product'} onClose={() => setShowModal(false)}>
+          <form onSubmit={save} style={s.modalForm}>
+            <div style={s.formGrid}>
+              {[['name','Product Name','text',true],['sku','SKU','text',false]].map(([k,lbl,type,req]) => (
+                <div key={k} style={s.field}>
+                  <label style={s.label}>{lbl}</label>
+                  <input style={s.input} type={type} required={req} value={form[k]||''}
+                    onChange={e => setForm({...form,[k]:e.target.value})} placeholder={lbl} />
+                </div>
+              ))}
+              <div style={s.field}>
+                <label style={s.label}>Category</label>
+                <select style={s.input} value={form.category} onChange={e => setForm({...form,category:e.target.value})}>
+                  {['Bed','Chair','Sofa','Table','Desk'].map(c => <option key={c}>{c}</option>)}
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Material</label>
+                <select style={s.input} value={form.material} onChange={e => setForm({...form,material:e.target.value})}>
+                  {MATERIALS.map(m => <option key={m}>{m}</option>)}
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Color</label>
+                <select style={s.input} value={form.color} onChange={e => setForm({...form,color:e.target.value})}>
+                  {COLORS.map(c => <option key={c}>{c}</option>)}
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Location</label>
+                <select style={s.input} value={form.location} onChange={e => setForm({...form,location:e.target.value})}>
+                  {['Urban','Suburban','Rural'].map(l => <option key={l}>{l}</option>)}
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Season</label>
+                <select style={s.input} value={form.season} onChange={e => setForm({...form,season:e.target.value})}>
+                  {SEASONS.map(s => <option key={s}>{s}</option>)}
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Store Type</label>
+                <select style={s.input} value={form.store_type} onChange={e => setForm({...form,store_type:e.target.value})}>
+                  <option>Online</option><option>Retail</option>
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Brand</label>
+                <select style={s.input} value={form.brand} onChange={e => setForm({...form,brand:e.target.value})}>
+                  {BRANDS.filter(b => b !== 'All').map(b => <option key={b}>{b}</option>)}
+                </select>
+              </div>
+              {[['price','Price ($)'],['cost','Cost ($)'],['stock_quantity','Stock Quantity'],['reorder_point','Reorder Point'],['discount_percentage','Discount (%)'],['delivery_days','Delivery Days']].map(([k,lbl]) => (
+                <div key={k} style={s.field}>
+                  <label style={s.label}>{lbl}</label>
+                  <input style={s.input} type="number" step="0.01" value={form[k]||''}
+                    onChange={e => setForm({...form,[k]:e.target.value})} placeholder="0" />
+                </div>
+              ))}
+            </div>
+            <div style={s.modalFooter}>
+              <button type="button" onClick={() => setShowModal(false)} style={s.cancelBtn}>Cancel</button>
+              <button type="submit" disabled={saving} style={s.saveBtn}>{saving ? 'Saving...' : (editing ? 'Update Product' : 'Add Product')}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+const s = {
+  page:{fontFamily:'Inter,sans-serif'},
+  header:{display:'flex',alignItems:'flex-start',justifyContent:'space-between',marginBottom:20},
+  h1:{fontSize:22,fontWeight:700,color:'#f1f5f9',margin:0},
+  sub:{color:'#64748b',fontSize:13,margin:'4px 0 0'},
+  actions:{display:'flex',gap:10},
+  btnPrimary:{display:'flex',alignItems:'center',gap:6,padding:'9px 16px',borderRadius:8,border:'none',background:'linear-gradient(135deg,#3b82f6,#8b5cf6)',color:'#fff',fontSize:13,fontWeight:600,cursor:'pointer'},
+  btnSecondary:{display:'flex',alignItems:'center',gap:6,padding:'9px 16px',borderRadius:8,border:'1px solid #334155',background:'transparent',color:'#94a3b8',fontSize:13,cursor:'pointer'},
+  statsRow:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:12,marginBottom:20},
+  statCard:{background:'#1e293b',borderRadius:10,padding:16,border:'1px solid #334155'},
+  statLabel:{fontSize:12,color:'#64748b',marginTop:4},
+  tabs:{display:'flex',gap:8,marginBottom:16,flexWrap:'wrap'},
+  tab:{padding:'7px 14px',borderRadius:8,border:'1px solid #334155',background:'transparent',color:'#64748b',fontSize:13,cursor:'pointer',display:'flex',alignItems:'center',gap:6},
+  tabActive:{background:'rgba(59,130,246,0.15)',color:'#60a5fa',border:'1px solid rgba(59,130,246,0.3)'},
+  filters:{display:'flex',gap:10,marginBottom:16,flexWrap:'wrap'},
+  searchWrap:{position:'relative',flex:1,minWidth:200},
+  searchIcon:{position:'absolute',left:12,top:'50%',transform:'translateY(-50%)',color:'#475569'},
+  searchInput:{width:'100%',paddingLeft:38,padding:'9px 12px 9px 38px',borderRadius:8,border:'1px solid #334155',background:'#0f172a',color:'#f1f5f9',fontSize:13,outline:'none',boxSizing:'border-box'},
+  select:{padding:'9px 12px',borderRadius:8,border:'1px solid #334155',background:'#0f172a',color:'#f1f5f9',fontSize:13,outline:'none'},
+  tableWrap:{background:'#1e293b',borderRadius:12,border:'1px solid #334155',overflow:'auto'},
+  loading:{color:'#64748b',textAlign:'center',padding:40},
+  table:{width:'100%',borderCollapse:'collapse',minWidth:900},
+  th:{padding:'12px 14px',textAlign:'left',fontSize:12,color:'#64748b',fontWeight:600,borderBottom:'1px solid #334155',whiteSpace:'nowrap',background:'#1e293b'},
+  tr:{borderBottom:'1px solid rgba(51,65,85,0.5)'},
+  td:{padding:'10px 14px',fontSize:13,color:'#cbd5e1',verticalAlign:'middle'},
+  productName:{fontWeight:600,color:'#e2e8f0',fontSize:13},
+  productSub:{fontSize:11,color:'#475569',marginTop:2},
+  catBadge:{background:'rgba(139,92,246,0.15)',color:'#a78bfa',padding:'3px 8px',borderRadius:10,fontSize:11,fontWeight:600},
+  statusBadge:{padding:'3px 10px',borderRadius:10,fontSize:11,fontWeight:600},
+  rowActions:{display:'flex',gap:6},
+  editBtn:{background:'rgba(59,130,246,0.15)',border:'none',borderRadius:6,padding:'5px 8px',color:'#60a5fa',cursor:'pointer',display:'flex',alignItems:'center'},
+  delBtn:{background:'rgba(239,68,68,0.15)',border:'none',borderRadius:6,padding:'5px 8px',color:'#ef4444',cursor:'pointer',display:'flex',alignItems:'center'},
+  pagination:{display:'flex',alignItems:'center',justifyContent:'center',gap:16,marginTop:20},
+  pageBtn:{padding:'8px 16px',borderRadius:8,border:'1px solid #334155',background:'transparent',color:'#94a3b8',cursor:'pointer',fontSize:13},
+  pageInfo:{fontSize:13,color:'#64748b'},
+  overlay:{position:'fixed',inset:0,background:'rgba(0,0,0,0.7)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:1000,padding:20},
+  modal:{background:'#1e293b',borderRadius:16,border:'1px solid #334155',width:'100%',maxWidth:700,maxHeight:'90vh',overflow:'auto'},
+  modalHeader:{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'20px 24px',borderBottom:'1px solid #334155'},
+  modalTitle:{fontSize:17,fontWeight:700,color:'#f1f5f9',margin:0},
+  closeBtn:{background:'transparent',border:'none',color:'#64748b',cursor:'pointer',fontSize:18},
+  modalForm:{padding:24},
+  formGrid:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14},
+  field:{display:'flex',flexDirection:'column',gap:5},
+  label:{fontSize:12,fontWeight:500,color:'#94a3b8'},
+  input:{padding:'9px 12px',borderRadius:8,border:'1px solid #334155',background:'#0f172a',color:'#f1f5f9',fontSize:13,outline:'none'},
+  modalFooter:{display:'flex',justifyContent:'flex-end',gap:10,marginTop:20,paddingTop:16,borderTop:'1px solid #334155'},
+  cancelBtn:{padding:'9px 20px',borderRadius:8,border:'1px solid #334155',background:'transparent',color:'#94a3b8',cursor:'pointer',fontSize:13},
+  saveBtn:{padding:'9px 20px',borderRadius:8,border:'none',background:'linear-gradient(135deg,#3b82f6,#8b5cf6)',color:'#fff',cursor:'pointer',fontSize:13,fontWeight:600},
+};

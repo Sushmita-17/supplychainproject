@@ -1,0 +1,46 @@
+import ollama
+import json
+
+def analyze_finance(data):
+    prompt = f"""You are a professional financial analyst. 
+Analyze the following business financial data and provide:
+- Key insights on profitability, growth, and costs
+- Potential risks and opportunities  
+- 3-4 actionable recommendations
+- Overall financial health score (out of 100)
+
+Data:
+{json.dumps(data, indent=2)}
+
+Keep the response clear, professional, and concise. Use bullet points."""
+
+    try:
+        response = ollama.chat(
+            model='gemma3:1b',
+            messages=[{'role': 'user', 'content': prompt}]
+        )
+        return response['message']['content']
+    
+    except Exception as e:
+        return f"Error: {str(e)}\nMake sure Ollama is running and the model is downloaded."
+
+if __name__ == "__main__":
+    sample_data = {
+        "totals": {
+            "total_revenue": 125000,
+            "total_profit": 21800,
+            "total_transactions": 342,
+            "avg_order_value": 365.5
+        },
+        "revenue_trend": [
+            {"period": "Jan", "revenue": 38000, "profit": 6500},
+            {"period": "Feb", "revenue": 41000, "profit": 7200},
+            {"period": "Mar", "revenue": 46000, "profit": 8100}
+        ],
+        "top_products": [
+            {"name": "Wireless Headphones", "revenue": 28500, "profit": 9800}
+        ]
+    }
+    
+    result = analyze_finance(sample_data)
+    print(result)

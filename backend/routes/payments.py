@@ -1,0 +1,283 @@
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import uuid
+import hmac
+import hashlib
+import base64
+import json as jsonlib
+import requests
+from flask import Blueprint, request, jsonify
+from db import query
+from auth_helper import token_required
+
+payments_bp = Blueprint('payments', __name__)
+
+KHALTI_SECRET_KEY  = 'test_secret_key_khalti'
+ESEWA_PRODUCT_CODE = 'EPAYTEST'
+ESEWA_SECRET       = '8gBm/:&EnhH.1/q'
+FRONTEND_URL       = 'http://192.168.56.1:3000'
+USD_TO_NPR         = 133.50
+
+def to_npr(usd_amount: float) -> float:
+    return round(float(usd_amount) * USD_TO_NPR, 2)
+
+def cap_sandbox_amount(amount_usd: float) -> float:
+    if ESEWA_PRODUCT_CODE == 'EPAYTEST':
+        return min(amount_usd, 10.0)
+    return amount_usd
+
+
+@payments_bp.route('/', methods=['GET'])
+@token_required
+def get_all(current_user):
+    items = query("SELECT * FROM payments ORDER BY created_at DESC LIMIT 100")
+    total = query("SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE status='success'", fetchone=True)['t']
+    return jsonify({'items': items, 'total': len(items), 'total_revenue': float(total)})
+
+
+@payments_bp.route('/stats', methods=['GET'])
+@token_required
+def stats(current_user):
+    total     = query("SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE status='success'", fetchone=True)['t']
+    pending   = query("SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE status='pending'", fetchone=True)['t']
+    failed    = query("SELECT COUNT(*) AS c FROM payments WHERE status='failed'",                  fetchone=True)['c']
+    by_method = query(
+        "SELECT method, COUNT(*) AS count, COALESCE(SUM(amount),0) AS total "
+        "FROM payments WHERE status='success' GROUP BY method ORDER BY total DESC"
+    )
+    return jsonify({
+        'total_collected': float(total),
+        'pending_amount':  float(pending),
+        'failed_count':    failed,
+        'by_method':       by_method
+    })
+
+
+@payments_bp.route('/cash', methods=['POST'])
+@token_required
+def cash_payment(current_user):
+    d      = request.json
+    amount = float(d.get('amount', 0))
+    if amount <= 0:
+        return jsonify({'error': 'Invalid amount'}), 400
+    txn_id = f"CASH-{uuid.uuid4().hex[:10].upper()}"
+    uid = query(
+        "INSERT INTO payments (txn_id, amount, method, description, status, sale_id, order_id, created_by) "
+        "VALUES (%s,%s,'cash',%s,'success',%s,%s,%s)",
+        (txn_id, amount, d.get('description', 'Cash payment'),
+         d.get('sale_id'), d.get('order_id'), current_user['id']),
+        commit=True
+    )
+    if d.get('sale_id'):
+        query("UPDATE sales SET payment_status='paid' WHERE id=%s", (d['sale_id'],), commit=True)
+    if d.get('order_id'):
+        query("UPDATE orders SET payment_status='Paid' WHERE id=%s", (d['order_id'],), commit=True)
+    return jsonify({'success': True, 'txn_id': txn_id, 'payment_id': uid, 'method': 'cash', 'amount': amount, 'message': 'Cash payment recorded'}), 201
+
+
+@payments_bp.route('/khalti/initiate', methods=['POST'])
+@token_required
+def khalti_initiate(current_user):
+    d            = request.json
+    amount_usd   = cap_sandbox_amount(float(d.get('amount', 0)))
+    if amount_usd <= 0:
+        return jsonify({'error': 'Invalid amount'}), 400
+    amount_npr   = to_npr(amount_usd)
+    amount_paisa = int(amount_npr * 100)
+    payload = {
+        'return_url':          f'{FRONTEND_URL}/payment/khalti/callback',
+        'website_url':          FRONTEND_URL,
+        'amount':               amount_paisa,
+        'purchase_order_id':    str(d.get('sale_id') or d.get('order_id') or 'SCM-001'),
+        'purchase_order_name':  d.get('description', 'SCM Payment'),
+        'customer_info': {
+            'name':  d.get('customer_name',  'Customer'),
+            'email': d.get('customer_email', 'c@scm.com'),
+            'phone': d.get('customer_phone', '9800000000')
+        }
+    }
+    try:
+        res  = requests.post(
+            'https://a.khalti.com/api/v2/epayment/initiate/',
+            json=payload,
+            headers={'Authorization': f'key {KHALTI_SECRET_KEY}', 'Content-Type': 'application/json'},
+            timeout=10
+        )
+        data = res.json()
+        if res.status_code == 200:
+            query(
+                "INSERT INTO payments (txn_id, amount, method, description, status, sale_id, order_id, created_by) "
+                "VALUES (%s,%s,'khalti',%s,'pending',%s,%s,%s)",
+                (data.get('pidx', ''), amount_npr, d.get('description', 'Khalti payment'),
+                 d.get('sale_id'), d.get('order_id'), current_user['id']),
+                commit=True
+            )
+            return jsonify({'success': True, 'payment_url': data.get('payment_url'), 'pidx': data.get('pidx'), 'amount_usd': amount_usd, 'amount_npr': amount_npr})
+        return jsonify({'error': data.get('detail', 'Khalti failed'), 'details': data}), 400
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@payments_bp.route('/khalti/verify', methods=['POST'])
+@token_required
+def khalti_verify(current_user):
+    pidx = request.json.get('pidx')
+    if not pidx:
+        return jsonify({'error': 'pidx required'}), 400
+    try:
+        res  = requests.post(
+            'https://a.khalti.com/api/v2/epayment/lookup/',
+            json={'pidx': pidx},
+            headers={'Authorization': f'key {KHALTI_SECRET_KEY}'},
+            timeout=10
+        )
+        data = res.json()
+        if data.get('status') == 'Completed':
+            query("UPDATE payments SET status='success' WHERE txn_id=%s", (pidx,), commit=True)
+            p = query("SELECT * FROM payments WHERE txn_id=%s", (pidx,), fetchone=True)
+            if p:
+                if p.get('sale_id'):
+                    query("UPDATE sales SET payment_status='paid' WHERE id=%s", (p['sale_id'],), commit=True)
+                if p.get('order_id'):
+                    query("UPDATE orders SET payment_status='Paid' WHERE id=%s", (p['order_id'],), commit=True)
+            return jsonify({'success': True, 'status': 'Completed'})
+        return jsonify({'success': False, 'status': data.get('status')})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@payments_bp.route('/esewa/initiate', methods=['POST'])
+@token_required
+def esewa_initiate(current_user):
+    d          = request.json
+    amount_usd = cap_sandbox_amount(float(d.get('amount', 0)))
+    if amount_usd <= 0:
+        return jsonify({'error': 'Invalid amount'}), 400
+    amount_npr = to_npr(amount_usd)
+    tax_amount = 0
+    total_npr  = round(amount_npr + tax_amount, 2)
+    txn_id     = f"SCM-{uuid.uuid4().hex[:8].upper()}"
+    message    = f"total_amount={total_npr},transaction_uuid={txn_id},product_code={ESEWA_PRODUCT_CODE}"
+    signature  = base64.b64encode(
+        hmac.new(ESEWA_SECRET.encode(), message.encode(), hashlib.sha256).digest()
+    ).decode()
+    query(
+        "INSERT INTO payments (txn_id, amount, method, description, status, sale_id, order_id, created_by) "
+        "VALUES (%s,%s,'esewa',%s,'pending',%s,%s,%s)",
+        (txn_id, total_npr, d.get('description', 'eSewa payment'),
+         d.get('sale_id'), d.get('order_id'), current_user['id']),
+        commit=True
+    )
+    return jsonify({
+        'success':   True,
+        'txn_id':    txn_id,
+        'esewa_url': 'https://rc-epay.esewa.com.np/api/epay/main/v2/form',
+        'form_data': {
+            'amount':                  str(amount_npr),
+            'tax_amount':              '0',
+            'total_amount':            str(total_npr),
+            'transaction_uuid':        txn_id,
+            'product_code':            ESEWA_PRODUCT_CODE,
+            'product_service_charge':  '0',
+            'product_delivery_charge': '0',
+            'success_url':             f'{FRONTEND_URL}/payment/esewa/success',
+            'failure_url':             f'{FRONTEND_URL}/payment/esewa/failure',
+            'signed_field_names':      'total_amount,transaction_uuid,product_code',
+            'signature':               signature,
+        },
+        'amount_usd': amount_usd,
+        'amount_npr': amount_npr,
+        'tax_amount': tax_amount,
+        'total_npr':  total_npr,
+        'test_credentials': {
+            'esewa_id': '9806800001',
+            'password': 'Nepal@123',
+            'token':    '123456',
+            'mpin':     '1122'
+        }
+    })
+
+
+@payments_bp.route('/esewa/verify', methods=['POST'])
+@token_required
+def esewa_verify(current_user):
+    data    = request.json
+    encoded = data.get('encoded_data')
+    if encoded:
+        try:
+            decoded       = base64.b64decode(encoded).decode()
+            response_data = jsonlib.loads(decoded)
+            txn_id        = response_data.get('transaction_uuid')
+            status        = response_data.get('status')
+            signed_fields = response_data.get('signed_field_names', '').split(',')
+            sign_message  = ','.join([f"{k}={response_data.get(k, '')}" for k in signed_fields if k != 'signature'])
+            expected_sig  = base64.b64encode(
+                hmac.new(ESEWA_SECRET.encode(), sign_message.encode(), hashlib.sha256).digest()
+            ).decode()
+            if response_data.get('signature') != expected_sig:
+                return jsonify({'error': 'Signature verification failed'}), 400
+            if status == 'COMPLETE':
+                query("UPDATE payments SET status='success' WHERE txn_id=%s", (txn_id,), commit=True)
+                p = query("SELECT * FROM payments WHERE txn_id=%s", (txn_id,), fetchone=True)
+                if p:
+                    if p.get('sale_id'):
+                        query("UPDATE sales SET payment_status='paid' WHERE id=%s", (p['sale_id'],), commit=True)
+                    if p.get('order_id'):
+                        query("UPDATE orders SET payment_status='Paid' WHERE id=%s", (p['order_id'],), commit=True)
+                return jsonify({'success': True, 'status': 'COMPLETE', 'txn_id': txn_id})
+            return jsonify({'success': False, 'status': status})
+        except Exception as e:
+            return jsonify({'error': f'Decode error: {str(e)}'}), 400
+
+    txn_id = data.get('transaction_uuid') or data.get('txn_id')
+    if not txn_id:
+        return jsonify({'error': 'transaction_uuid required'}), 400
+    payment = query("SELECT * FROM payments WHERE txn_id=%s", (txn_id,), fetchone=True)
+    if not payment:
+        return jsonify({'error': 'Payment not found'}), 404
+    try:
+        res    = requests.get(
+            'https://rc.esewa.com.np/api/epay/transaction/status/',
+            params={'product_code': ESEWA_PRODUCT_CODE, 'total_amount': str(payment['amount']), 'transaction_uuid': txn_id},
+            timeout=10
+        )
+        result = res.json()
+        status = result.get('status')
+        if status == 'COMPLETE':
+            query("UPDATE payments SET status='success' WHERE txn_id=%s", (txn_id,), commit=True)
+            if payment.get('sale_id'):
+                query("UPDATE sales SET payment_status='paid' WHERE id=%s", (payment['sale_id'],), commit=True)
+            if payment.get('order_id'):
+                query("UPDATE orders SET payment_status='Paid' WHERE id=%s", (payment['order_id'],), commit=True)
+            return jsonify({'success': True, 'status': 'COMPLETE', 'ref_id': result.get('ref_id')})
+        elif status in ['PENDING', 'AMBIGUOUS']:
+            return jsonify({'success': False, 'status': status, 'message': 'Payment not completed yet'})
+        elif status in ['CANCELED', 'NOT_FOUND', 'FULL_REFUND', 'PARTIAL_REFUND']:
+            query("UPDATE payments SET status='failed' WHERE txn_id=%s", (txn_id,), commit=True)
+            return jsonify({'success': False, 'status': status})
+        return jsonify({'success': False, 'status': status})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@payments_bp.route('/stripe/create-intent', methods=['POST'])
+@token_required
+def stripe_create_intent(current_user):
+    try:
+        import stripe as stripe_lib
+        stripe_lib.api_key = 'sk_test_your_stripe_key_here'
+        d          = request.json
+        amount_usd = float(d.get('amount', 0))
+        if amount_usd <= 0:
+            return jsonify({'error': 'Invalid amount'}), 400
+        intent = stripe_lib.PaymentIntent.create(amount=int(amount_usd * 100), currency='usd')
+        query(
+            "INSERT INTO payments (txn_id, amount, method, description, status, sale_id, order_id, created_by) "
+            "VALUES (%s,%s,'card',%s,'pending',%s,%s,%s)",
+            (intent.id, amount_usd, d.get('description', 'Stripe payment'),
+             d.get('sale_id'), d.get('order_id'), current_user['id']),
+            commit=True
+        )
+        return jsonify({'success': True, 'client_secret': intent.client_secret, 'intent_id': intent.id})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400

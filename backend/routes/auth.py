@@ -1,0 +1,113 @@
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from flask import Blueprint, request, jsonify
+from werkzeug.security import generate_password_hash, check_password_hash
+from db import query
+from auth_helper import create_token, token_required
+from email_helper import send_reset_link_email, send_otp_email
+import secrets
+import random
+from datetime import datetime, timedelta
+
+auth_bp = Blueprint('auth', __name__)
+
+@auth_bp.route('/register', methods=['POST'])
+def register():
+    d = request.json
+    if not d.get('username') or not d.get('password') or not d.get('email'):
+        return jsonify({'error': 'Username, email and password required'}), 400
+    existing = query("SELECT id FROM users WHERE username=%s OR email=%s",
+                     (d['username'], d['email']), fetchone=True)
+    if existing:
+        return jsonify({'error': 'Username or email already exists'}), 409
+    hashed = generate_password_hash(d['password'])
+    uid = query(
+        "INSERT INTO users (username, email, password_hash, role, full_name) VALUES (%s,%s,%s,%s,%s)",
+        (d['username'], d['email'], hashed, d.get('role', 'staff'), d.get('full_name', '')),
+        commit=True
+    )
+    return jsonify({'message': 'Account created successfully', 'id': uid}), 201
+
+
+@auth_bp.route('/login', methods=['POST'])
+def login():
+    d = request.json
+    if not d.get('username') or not d.get('password'):
+        return jsonify({'error': 'Username and password required'}), 400
+    user = query("SELECT * FROM users WHERE (username=%s OR email=%s) AND is_active=1",
+                 (d['username'], d['username']), fetchone=True)
+    if not user or not check_password_hash(user['password_hash'], d['password']):
+        return jsonify({'error': 'Invalid username or password'}), 401
+    token = create_token(user)
+    user.pop('password_hash', None)
+    redirect_map = {'admin': '/dashboard', 'staff': '/dashboard', 'supplier': '/shipments', 'customer': '/orders'}
+    return jsonify({'token': token, 'user': user, 'redirect': redirect_map.get(user['role'], '/dashboard')})
+
+
+@auth_bp.route('/me', methods=['GET'])
+@token_required
+def me(current_user):
+    user = query(
+        "SELECT id, username, email, role, full_name FROM users WHERE id=%s",
+        (current_user['id'],), fetchone=True
+    )
+    return jsonify(user)
+
+
+@auth_bp.route('/forgot-password', methods=['POST'])
+def forgot_password():
+    email = request.json.get('email')
+    if not email:
+        return jsonify({'error': 'Email required'}), 400
+    user = query("SELECT * FROM users WHERE email=%s AND is_active=1", (email,), fetchone=True)
+    if not user:
+        return jsonify({'message': 'If this email exists, you will receive reset instructions.'})
+    reset_token  = secrets.token_urlsafe(32)
+    token_expiry = datetime.utcnow() + timedelta(hours=1)
+    otp          = str(random.randint(100000, 999999))
+    otp_expiry   = datetime.utcnow() + timedelta(minutes=15)
+    query(
+        "UPDATE users SET reset_token=%s, reset_token_expiry=%s, reset_otp=%s, reset_otp_expiry=%s WHERE id=%s",
+        (reset_token, token_expiry, otp, otp_expiry, user['id']), commit=True
+    )
+    send_reset_link_email(email, user['username'], reset_token)
+    send_otp_email(email, user['username'], otp)
+    return jsonify({'message': 'Password reset instructions sent!', 'email': email})
+
+
+@auth_bp.route('/verify-otp', methods=['POST'])
+def verify_otp():
+    email = request.json.get('email')
+    otp   = request.json.get('otp')
+    if not email or not otp:
+        return jsonify({'error': 'Email and OTP required'}), 400
+    user = query("SELECT * FROM users WHERE email=%s", (email,), fetchone=True)
+    if not user:
+        return jsonify({'error': 'Invalid OTP'}), 400
+    if str(user.get('reset_otp')) != str(otp):
+        return jsonify({'error': 'Invalid OTP code'}), 400
+    if user.get('reset_otp_expiry') and datetime.utcnow() > user['reset_otp_expiry']:
+        return jsonify({'error': 'OTP expired. Request a new one.'}), 400
+    temp_token = secrets.token_urlsafe(32)
+    query("UPDATE users SET reset_token=%s WHERE id=%s", (temp_token, user['id']), commit=True)
+    return jsonify({'message': 'OTP verified!', 'reset_token': temp_token})
+
+
+@auth_bp.route('/reset-password', methods=['POST'])
+def reset_password():
+    token        = request.json.get('token')
+    new_password = request.json.get('new_password')
+    if not token or not new_password:
+        return jsonify({'error': 'Token and new password required'}), 400
+    if len(new_password) < 6:
+        return jsonify({'error': 'Password must be at least 6 characters'}), 400
+    user = query("SELECT * FROM users WHERE reset_token=%s", (token,), fetchone=True)
+    if not user:
+        return jsonify({'error': 'Invalid or expired reset link'}), 400
+    if user.get('reset_token_expiry') and datetime.utcnow() > user['reset_token_expiry']:
+        return jsonify({'error': 'Reset link expired. Request a new one.'}), 400
+    query(
+        "UPDATE users SET password_hash=%s, reset_token=NULL, reset_token_expiry=NULL, reset_otp=NULL, reset_otp_expiry=NULL WHERE id=%s",
+        (generate_password_hash(new_password), user['id']), commit=True
+    )
+    return jsonify({'message': '✅ Password reset successfully! You can now login.'})

@@ -12,6 +12,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import Inventory from './pages/Inventory';
 import Invoices from './pages/Invoice';
 import Login from './pages/login';
+import MyOrders from './pages/MyOrders';
 import Notifications from './pages/Notifications';
 import Payments from './pages/Payment';
 import Purchases from './pages/Purchases';
@@ -25,31 +26,32 @@ import Suppliers from './pages/Suppliers';
 import Users from './pages/Users';
 
 const ROLE_ACCESS = {
-  dashboard:   ['admin', 'staff', 'supplier'],
-  inventory:   ['admin', 'staff', 'supplier', 'customer'],
-  sales:       ['admin', 'staff', 'customer'],
-  purchases:   ['admin', 'staff', 'supplier'],
-  suppliers:   ['admin', 'staff'],
-  customers:   ['admin', 'staff'],
-  orders:      ['admin', 'staff', 'supplier', 'customer'],
-  shipments:   ['admin', 'staff', 'supplier', 'customer'],
-  payments:    ['admin', 'staff', 'supplier', 'customer'],
-  invoices:    ['admin', 'staff', 'supplier', 'customer'],
-  finance:     ['admin', 'staff'],
-  forecast:    ['admin', 'staff'],
-  reports:     ['admin', 'staff'],
+  dashboard: ['admin', 'staff', 'supplier', 'customer'],
+  inventory: ['admin', 'staff', 'supplier', 'customer'],
+  sales: ['admin', 'staff', 'supplier'],
+  purchases: ['admin', 'staff', 'supplier', 'customer'],
+  suppliers: ['admin', 'staff'],
+  customers: ['admin', 'staff'],
+  orders: ['admin', 'staff', 'supplier', 'customer'],
+  shipments: ['admin', 'staff', 'supplier', 'customer'],
+  payments: ['admin', 'staff', 'supplier', 'customer'],
+  invoices: ['admin', 'staff', 'supplier', 'customer'],
+  finance: ['admin', 'staff'],
+  forecast: ['admin', 'staff'],
+  reports: ['admin', 'staff'],
+  settings: ['admin', 'staff', 'supplier', 'customer'],
+  users: ['admin'],
+  'my-orders': ['admin', 'staff', 'supplier', 'customer'],
   notifications: ['admin', 'staff', 'supplier', 'customer'],
-  chat:        ['admin', 'staff', 'supplier', 'customer'],
-  feedback:    ['admin', 'staff', 'supplier', 'customer'],
-  settings:    ['admin', 'staff', 'supplier', 'customer'],
-  users:       ['admin'],
+  chat: ['admin', 'staff', 'supplier', 'customer'],
+  feedback: ['admin', 'staff', 'supplier', 'customer'],
 };
 
 function PrivateRoute({ children, page }) {
   const { user, loading } = useAuth();
   if (loading) return (
     <div style={styles.loader}>
-      <div style={styles.spinner}/>
+      <div style={styles.spinner} />
     </div>
   );
   if (!user) return <Navigate to="/login" replace />;
@@ -60,8 +62,8 @@ function PrivateRoute({ children, page }) {
 }
 
 const styles = {
-  loader:  { display:'flex', alignItems:'center', justifyContent:'center', height:'100vh', background:'#0f172a' },
-  spinner: { width:48, height:48, border:'4px solid #334155', borderTopColor:'#3b82f6', borderRadius:'50%', animation:'spin 0.8s linear infinite' }
+  loader: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#0f172a' },
+  spinner: { width: 48, height: 48, border: '4px solid #334155', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }
 };
 
 export default function App() {
@@ -79,30 +81,33 @@ export default function App() {
           }}
         />
         <Routes>
-          <Route path="/login"           element={<Login />} />
-          <Route path="/register"        element={<Register />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password"  element={<ResetPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+
           <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>
-            <Route index                      element={<PrivateRoute page="dashboard"><Dashboard /></PrivateRoute>} />
-            <Route path="inventory"           element={<PrivateRoute page="inventory"><Inventory /></PrivateRoute>} />
+            <Route index element={<PrivateRoute page="dashboard"><Dashboard /></PrivateRoute>} />
+            <Route path="inventory" element={<PrivateRoute page="inventory"><Inventory /></PrivateRoute>} />
             <Route path="inventory/:category" element={<PrivateRoute page="inventory"><Inventory /></PrivateRoute>} />
-            <Route path="sales"               element={<PrivateRoute page="sales"><Sales /></PrivateRoute>} />
-            <Route path="purchases"           element={<PrivateRoute page="purchases"><Purchases /></PrivateRoute>} />
-            <Route path="suppliers"           element={<PrivateRoute page="suppliers"><Suppliers /></PrivateRoute>} />
-            <Route path="customers"           element={<PrivateRoute page="customers"><Customers /></PrivateRoute>} />
-            <Route path="finance"             element={<PrivateRoute page="finance"><Finance /></PrivateRoute>} />
-            <Route path="forecast"            element={<PrivateRoute page="forecast"><Forecast /></PrivateRoute>} />
-            <Route path="shipments"           element={<PrivateRoute page="shipments"><Shipments /></PrivateRoute>} />
-            <Route path="payments"            element={<PrivateRoute page="payments"><Payments /></PrivateRoute>} />
-            <Route path="invoices"            element={<PrivateRoute page="invoices"><Invoices /></PrivateRoute>} />
-            <Route path="chat"                element={<PrivateRoute page="chat"><Chat /></PrivateRoute>} />
-            <Route path="notifications"       element={<PrivateRoute page="notifications"><Notifications /></PrivateRoute>} />
-            <Route path="reports"             element={<PrivateRoute page="reports"><Reports /></PrivateRoute>} />
-            <Route path="settings"            element={<PrivateRoute page="settings"><Settings /></PrivateRoute>} />
-            <Route path="feedback"            element={<PrivateRoute page="feedback"><Feedback /></PrivateRoute>} />
-            <Route path="users"               element={<PrivateRoute page="users"><Users /></PrivateRoute>} />
+            <Route path="sales" element={<PrivateRoute page="sales"><Sales /></PrivateRoute>} />
+            <Route path="purchases" element={<PrivateRoute page="purchases"><Purchases /></PrivateRoute>} />
+            <Route path="suppliers" element={<PrivateRoute page="suppliers"><Suppliers /></PrivateRoute>} />
+            <Route path="customers" element={<PrivateRoute page="customers"><Customers /></PrivateRoute>} />
+            <Route path="finance" element={<PrivateRoute page="finance"><Finance /></PrivateRoute>} />
+            <Route path="forecast" element={<PrivateRoute page="forecast"><Forecast /></PrivateRoute>} />
+            <Route path="shipments" element={<PrivateRoute page="shipments"><Shipments /></PrivateRoute>} />
+            <Route path="payments" element={<PrivateRoute page="payments"><Payments /></PrivateRoute>} />
+            <Route path="invoices" element={<PrivateRoute page="invoices"><Invoices /></PrivateRoute>} />
+            <Route path="chat" element={<PrivateRoute page="chat"><Chat /></PrivateRoute>} />
+            <Route path="notifications" element={<PrivateRoute page="notifications"><Notifications /></PrivateRoute>} />
+            <Route path="reports" element={<PrivateRoute page="reports"><Reports /></PrivateRoute>} />
+            <Route path="settings" element={<PrivateRoute page="settings"><Settings /></PrivateRoute>} />
+            <Route path="feedback" element={<PrivateRoute page="feedback"><Feedback /></PrivateRoute>} />
+            <Route path="users" element={<PrivateRoute page="users"><Users /></PrivateRoute>} />
+            <Route path="my-orders" element={<PrivateRoute page="my-orders"><MyOrders /></PrivateRoute>} />
           </Route>
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

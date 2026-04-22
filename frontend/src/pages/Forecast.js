@@ -7,6 +7,12 @@ import API from '../utils/api';
 
 const COLORS = ['#3b82f6','#10b981','#8b5cf6','#f59e0b','#ef4444','#06b6d4','#ec4899'];
 
+// ─── helpers ───────────────────────────────────────────────────────────
+const n  = v => Number(v) || 0;
+const fmt  = v => `$${n(v).toLocaleString('en',{maximumFractionDigits:0})}`;
+const fmtK = v => n(v) >= 1000 ? `$${(n(v)/1000).toFixed(1)}K` : fmt(v);
+
+// ─── AI engine (pure function, no API call needed) ──────────────────────
 function runAIForecast(data) {
   const reorder  = data?.reorder_needed || [];
   const monthly  = data?.monthly_trend  || [];
@@ -15,16 +21,13 @@ function runAIForecast(data) {
   const topProds = data?.top_products   || [];
   const health   = data?.stock_health   || {};
 
-  const insights        = [];
-  const recommendations = [];
-  const alerts          = [];
-  const predictions     = [];
+  const insights = [], recommendations = [], alerts = [], predictions = [];
 
-  // ── 1. Stock Health Score ──
-  const total   = Number(health.total_products   || 0);
-  const out     = Number(health.out_of_stock     || 0);
-  const low     = Number(health.low_stock        || 0);
-  const healthy = Number(health.healthy_stock    || 0);
+  // 1 ── Stock health
+  const total   = n(health.total_products);
+  const out     = n(health.out_of_stock);
+  const low     = n(health.low_stock);
+  const healthy = n(health.healthy_stock);
   const stockScore = total > 0 ? Math.round((healthy / total) * 100) : 100;
 
   if (out > 0) {
@@ -39,26 +42,23 @@ function runAIForecast(data) {
     insights.push({ type:'success', icon:'✅', title:'Stock Health Excellent', text:`All ${total} products are above reorder points. Stock health score: ${stockScore}%.` });
   }
 
-  // ── 2. Revenue Trend & Growth ──
-  let growthRate = 0;
-  let nextMonthRev = 0;
-  let nextMonthProfit = 0;
-
+  // 2 ── Revenue trend & growth
+  let growthRate = 0, nextMonthRev = 0, nextMonthProfit = 0;
   if (monthly.length >= 3) {
-    const last3  = monthly.slice(-3);
-    const prev3  = monthly.slice(-6, -3);
-    const lastAvg = last3.reduce((a,m) => a + Number(m.revenue||0), 0) / last3.length;
-    const prevAvg = prev3.length ? prev3.reduce((a,m) => a + Number(m.revenue||0), 0) / prev3.length : lastAvg;
-    growthRate    = prevAvg > 0 ? ((lastAvg - prevAvg) / prevAvg) * 100 : 0;
+    const last3 = monthly.slice(-3);
+    const prev3 = monthly.slice(-6, -3);
+    const lastAvg = last3.reduce((a,m) => a + n(m.revenue), 0) / last3.length;
+    const prevAvg = prev3.length ? prev3.reduce((a,m) => a + n(m.revenue), 0) / prev3.length : lastAvg;
+    growthRate = prevAvg > 0 ? ((lastAvg - prevAvg) / prevAvg) * 100 : 0;
 
-    const lastRev    = Number(monthly[monthly.length-1]?.revenue || 0);
-    const lastProfit = Number(monthly[monthly.length-1]?.profit  || 0);
+    const lastRev    = n(monthly[monthly.length-1]?.revenue);
+    const lastProfit = n(monthly[monthly.length-1]?.profit);
     nextMonthRev    = lastRev    * (1 + growthRate / 100);
     nextMonthProfit = lastProfit * (1 + growthRate / 100);
 
     if (growthRate > 20) {
       insights.push({ type:'success', icon:'🚀', title:'Exceptional Growth', text:`Revenue surged ${growthRate.toFixed(1)}% in the last quarter. Your business is in high-growth mode.` });
-      recommendations.push({ priority:'HIGH', icon:'📈', category:'Growth', action:`Revenue growing at ${growthRate.toFixed(1)}%. Scale up inventory by 30-40% to capitalize on demand surge.` });
+      recommendations.push({ priority:'HIGH', icon:'📈', category:'Growth', action:`Revenue growing at ${growthRate.toFixed(1)}%. Scale up inventory by 30-40% to capitalise on demand surge.` });
     } else if (growthRate > 10) {
       insights.push({ type:'success', icon:'📈', title:'Strong Revenue Growth', text:`Revenue grew ${growthRate.toFixed(1)}% in the last 3 months. Healthy upward trajectory.` });
       recommendations.push({ priority:'MEDIUM', icon:'💰', category:'Growth', action:`Sustain ${growthRate.toFixed(1)}% growth by increasing top-category stock levels by 20%.` });
@@ -73,85 +73,61 @@ function runAIForecast(data) {
       recommendations.push({ priority:'MEDIUM', icon:'🎯', category:'Revenue', action:`Revenue slightly declining. Review pricing strategy and customer retention programs.` });
     }
 
-    // Next month prediction
     predictions.push({
-      label:   'Next Month Revenue',
-      value:   `$${nextMonthRev.toLocaleString(undefined,{maximumFractionDigits:0})}`,
-      change:  `${growthRate > 0 ? '+' : ''}${growthRate.toFixed(1)}%`,
-      color:   growthRate >= 0 ? '#10b981' : '#ef4444',
-      icon:    '💰',
+      label:'Next Month Revenue', icon:'💰',
+      value:`$${Math.round(nextMonthRev).toLocaleString()}`,
+      change:`${growthRate > 0 ? '+' : ''}${growthRate.toFixed(1)}%`,
+      color: growthRate >= 0 ? '#10b981' : '#ef4444',
     });
     predictions.push({
-      label:   'Next Month Profit',
-      value:   `$${nextMonthProfit.toLocaleString(undefined,{maximumFractionDigits:0})}`,
-      change:  `${growthRate > 0 ? '+' : ''}${growthRate.toFixed(1)}%`,
-      color:   '#3b82f6',
-      icon:    '📈',
+      label:'Next Month Profit', icon:'📈',
+      value:`$${Math.round(nextMonthProfit).toLocaleString()}`,
+      change:`${growthRate > 0 ? '+' : ''}${growthRate.toFixed(1)}%`,
+      color:'#3b82f6',
     });
   }
 
-  // ── 3. Category Intelligence ──
+  // 3 ── Category intelligence
   if (bycat.length > 0) {
-    const top    = bycat[0];
-    const bottom = bycat[bycat.length-1];
-    const topShare = bycat.reduce((a,c)=>a+Number(c.units_sold||0),0);
-    const pct    = topShare > 0 ? ((Number(top.units_sold||0)/topShare)*100).toFixed(0) : 0;
-
-    insights.push({ type:'success', icon:'🏆', title:`Top Category: ${top.category}`, text:`"${top.category}" leads with ${top.units_sold} units sold (${pct}% of total) and $${Number(top.revenue||0).toLocaleString(undefined,{maximumFractionDigits:0})} revenue.` });
+    const top = bycat[0], bottom = bycat[bycat.length-1];
+    const totalUnits = bycat.reduce((a,c) => a + n(c.units_sold), 0);
+    const pct = totalUnits > 0 ? ((n(top.units_sold)/totalUnits)*100).toFixed(0) : 0;
+    insights.push({ type:'success', icon:'🏆', title:`Top Category: ${top.category}`, text:`"${top.category}" leads with ${top.units_sold} units sold (${pct}% of total) and ${fmt(top.revenue)} revenue.` });
     recommendations.push({ priority:'HIGH', icon:'📦', category:'Inventory', action:`"${top.category}" drives ${pct}% of sales. Ensure 60+ days of stock to prevent lost sales in this category.` });
-
     if (bycat.length > 1) {
       insights.push({ type:'warning', icon:'📉', title:`Underperforming: ${bottom.category}`, text:`"${bottom.category}" is your weakest category with only ${bottom.units_sold} units sold. Consider promotions.` });
       recommendations.push({ priority:'LOW', icon:'🏷️', category:'Marketing', action:`Run a 15-20% discount campaign on "${bottom.category}" to clear slow-moving stock and improve cash flow.` });
     }
-
     predictions.push({
-      label:   `${top.category} Next Quarter`,
-      value:   `${Math.round(Number(top.units_sold||0) * (1 + growthRate/100))} units`,
-      change:  `${growthRate > 0 ? '+' : ''}${growthRate.toFixed(1)}%`,
-      color:   '#8b5cf6',
-      icon:    '🏷️',
+      label:`${top.category} Next Quarter`, icon:'🏷️',
+      value:`${Math.round(n(top.units_sold) * (1 + growthRate/100))} units`,
+      change:`${growthRate > 0 ? '+' : ''}${growthRate.toFixed(1)}%`,
+      color:'#8b5cf6',
     });
   }
 
-  // ── 4. Seasonal Intelligence ──
+  // 4 ── Seasonal intelligence
   if (byseason.length > 0) {
-    const peak    = byseason[0];
-    const offpeak = byseason[byseason.length-1];
-    const peakUnits = Number(peak.units_sold||0);
-    const offUnits  = Number(offpeak.units_sold||0);
-    const multiplier = offUnits > 0 ? (peakUnits/offUnits).toFixed(1) : '∞';
-
+    const peak = byseason[0], offpeak = byseason[byseason.length-1];
+    const multiplier = n(offpeak.units_sold) > 0 ? (n(peak.units_sold)/n(offpeak.units_sold)).toFixed(1) : '∞';
     insights.push({ type:'info', icon:'🌡️', title:`Peak Season: ${peak.season}`, text:`"${peak.season}" is your peak season — ${multiplier}x more demand than "${offpeak.season}". Plan procurement well in advance.` });
     recommendations.push({ priority:'MEDIUM', icon:'📅', category:'Planning', action:`Build 45-60 days of safety stock before "${peak.season}" season to handle ${multiplier}x demand surge.` });
-    predictions.push({
-      label:   `${peak.season} Season Demand`,
-      value:   `${peakUnits} units`,
-      change:  `${multiplier}x peak`,
-      color:   '#f59e0b',
-      icon:    '🌡️',
-    });
+    predictions.push({ label:`${peak.season} Season Demand`, icon:'🌡️', value:`${peak.units_sold} units`, change:`${multiplier}x peak`, color:'#f59e0b' });
   }
 
-  // ── 5. Top Product Intelligence ──
+  // 5 ── Star product
   if (topProds.length > 0) {
     const star = topProds[0];
-    insights.push({ type:'success', icon:'⭐', title:`Star Product: ${star.name}`, text:`"${star.name}" is your best seller with ${star.units_sold} units and $${Number(star.revenue||0).toLocaleString(undefined,{maximumFractionDigits:0})} revenue.` });
+    insights.push({ type:'success', icon:'⭐', title:`Star Product: ${star.name}`, text:`"${star.name}" is your best seller with ${star.units_sold} units and ${fmt(star.revenue)} revenue.` });
     recommendations.push({ priority:'HIGH', icon:'⭐', category:'Stock', action:`Keep "${star.name}" stocked at 2x normal levels. A stockout on your star product causes disproportionate revenue loss.` });
   }
 
-  // ── 6. Reorder Investment ──
+  // 6 ── Reorder investment
   if (reorder.length > 0) {
-    const totalInvest = reorder.reduce((a,r) => a + (Number(r.cost||0) * Number(r.suggested_reorder_qty||0)), 0);
-    const maxShortage = reorder.reduce((a,r) => a + Number(r.shortage||0), 0);
-    recommendations.push({ priority:'HIGH', icon:'💵', category:'Finance', action:`Total reorder investment required: $${totalInvest.toLocaleString(undefined,{maximumFractionDigits:0})} to cover ${maxShortage} units shortage across ${reorder.length} products.` });
-    predictions.push({
-      label:   'Required Reorder Budget',
-      value:   `$${totalInvest.toLocaleString(undefined,{maximumFractionDigits:0})}`,
-      change:  `${reorder.length} products`,
-      color:   '#ef4444',
-      icon:    '💸',
-    });
+    const totalInvest = reorder.reduce((a,r) => a + (n(r.cost) * n(r.suggested_reorder_qty)), 0);
+    const totalShortage = reorder.reduce((a,r) => a + n(r.shortage), 0);
+    recommendations.push({ priority:'HIGH', icon:'💵', category:'Finance', action:`Total reorder investment required: ${fmt(totalInvest)} to cover ${totalShortage} units shortage across ${reorder.length} products.` });
+    predictions.push({ label:'Required Reorder Budget', icon:'💸', value:fmt(totalInvest), change:`${reorder.length} products`, color:'#ef4444' });
   }
 
   // ── AI Score ──
@@ -175,18 +151,28 @@ function runAIForecast(data) {
 //  COMPONENT
 // ══════════════════════════════════════════════
 export default function Forecast() {
-  const [data, setData]             = useState(null);
-  const [loading, setLoading]       = useState(true);
-  const [aiResult, setAiResult]     = useState(null);
-  const [aiLoading, setAiLoading]   = useState(false);
-  const [activeTab, setActiveTab]   = useState('overview');
-  const [animTick, setAnimTick]     = useState(0);
-  const animRef                     = useRef(null);
+  const [data, setData]           = useState(null);
+  const [loading, setLoading]     = useState(true);
+  const [error, setError]         = useState(null);
+  const [aiResult, setAiResult]   = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [animTick, setAnimTick]   = useState(0);
+  const animRef                   = useRef(null);
 
   useEffect(() => {
+    setLoading(true);
+    setError(null);
     API.get('/forecast')
-      .then(r => setData(r.data))
-      .catch(() => setData({ reorder_needed:[], monthly_trend:[], by_category:[], by_season:[], top_products:[], stock_health:{} }))
+      .then(r => {
+        console.log('[Forecast] API response:', r.data);
+        setData(r.data);
+      })
+      .catch(err => {
+        console.error('[Forecast] API error:', err);
+        setError(err?.response?.data?.error || 'Failed to load forecast data');
+        setData({ reorder_needed:[], monthly_trend:[], by_category:[], by_season:[], by_location:[], by_store:[], top_products:[], stock_health:{} });
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -202,33 +188,24 @@ export default function Forecast() {
     setTimeout(() => { setAiResult(runAIForecast(data)); setAiLoading(false); }, 2000);
   };
 
-  const fmt  = n => `$${Number(n||0).toLocaleString('en',{maximumFractionDigits:0})}`;
-  const fmtK = n => n >= 1000 ? `$${(n/1000).toFixed(1)}K` : fmt(n);
-
-  // Build forecast chart
+  // ── Build forecast chart (historical + 3 predicted months) ──
   const buildChart = () => {
     const monthly = data?.monthly_trend || [];
     if (monthly.length < 2) return [];
     const recent = monthly.slice(-6);
     const rates  = recent.slice(1).map((m,i) => {
-      const prev = Number(recent[i].revenue||0);
-      const curr = Number(m.revenue||0);
-      return prev > 0 ? (curr-prev)/prev : 0;
+      const prev = n(recent[i].revenue);
+      const curr = n(m.revenue);
+      return prev > 0 ? (curr - prev) / prev : 0;
     });
     const avgRate = rates.length ? rates.reduce((a,r)=>a+r,0)/rates.length : 0.05;
-
-    const chart = recent.map(m => ({
-      period: m.month || m.period,
-      actual: Number(m.revenue||0),
-      profit: Number(m.profit||0),
-    }));
-
-    let lastRev = Number(recent[recent.length-1]?.revenue || 0);
-    let lastPro = Number(recent[recent.length-1]?.profit  || 0);
+    const chart = recent.map(m => ({ period:m.month, actual:n(m.revenue), profit:n(m.profit) }));
+    let lastRev = n(recent[recent.length-1]?.revenue);
+    let lastPro = n(recent[recent.length-1]?.profit);
     for (let i = 1; i <= 3; i++) {
       lastRev *= (1 + avgRate);
       lastPro *= (1 + avgRate);
-      chart.push({ period:`+${i}mo`, predicted: Math.round(lastRev), profitForecast: Math.round(lastPro) });
+      chart.push({ period:`+${i}mo`, predicted:Math.round(lastRev), profitForecast:Math.round(lastPro) });
     }
     return chart;
   };
@@ -241,12 +218,17 @@ export default function Forecast() {
   );
 
   const forecastChart = buildChart();
-  const reorder       = data?.reorder_needed || [];
-  const bycat         = data?.by_category    || [];
-  const byseason      = data?.by_season      || [];
-  const monthly       = data?.monthly_trend  || [];
-  const topProds      = data?.top_products   || [];
-  const health        = data?.stock_health   || {};
+  const reorder  = data?.reorder_needed || [];
+  const bycat    = data?.by_category    || [];
+  const byseason = data?.by_season      || [];
+  const monthly  = data?.monthly_trend  || [];
+  const topProds = data?.top_products   || [];
+  const health   = data?.stock_health   || {};
+
+  const total   = n(health.total_products);
+  const out     = n(health.out_of_stock);
+  const low     = n(health.low_stock);
+  const healthy = n(health.healthy_stock);
 
   const INSIGHT_BG     = { success:'rgba(16,185,129,0.08)', warning:'rgba(245,158,11,0.08)', danger:'rgba(239,68,68,0.08)', info:'rgba(59,130,246,0.08)' };
   const INSIGHT_BORDER = { success:'rgba(16,185,129,0.25)', warning:'rgba(245,158,11,0.25)', danger:'rgba(239,68,68,0.25)', info:'rgba(59,130,246,0.25)' };
@@ -268,17 +250,26 @@ export default function Forecast() {
         </button>
       </div>
 
+      {/* ── ERROR BANNER ── */}
+      {error && (
+        <div style={s.errorBanner}>
+          <span>⚠️</span>
+          <span style={{ color:'#fca5a5', fontSize:13 }}>{error}</span>
+          <button onClick={() => window.location.reload()} style={s.retryBtn}>Retry</button>
+        </div>
+      )}
+
       {/* ── TOP KPI STRIP ── */}
       <div style={s.kpiStrip}>
         {[
-          { icon:'📦', label:'Need Reorder',    val:reorder.length,                            color:'#ef4444' },
-          { icon:'🏪', label:'Total Products',  val:Number(health.total_products||0),           color:'#3b82f6' },
-          { icon:'✅', label:'Healthy Stock',   val:Number(health.healthy_stock||0),            color:'#10b981' },
-          { icon:'⚠️', label:'Low Stock',       val:Number(health.low_stock||0),                color:'#f59e0b' },
-          { icon:'🚨', label:'Out of Stock',    val:Number(health.out_of_stock||0),             color:'#ef4444' },
-          { icon:'🏆', label:'Top Category',    val:bycat[0]?.category || '—',                  color:'#8b5cf6' },
-          { icon:'🌡️', label:'Peak Season',     val:byseason[0]?.season || '—',                 color:'#06b6d4' },
-          { icon:'📅', label:'Forecast Months', val:'3',                                        color:'#f59e0b' },
+          { icon:'📦', label:'Need Reorder',    val:reorder.length,               color:'#ef4444' },
+          { icon:'🏪', label:'Total Products',  val:total,                         color:'#3b82f6' },
+          { icon:'✅', label:'Healthy Stock',   val:healthy,                       color:'#10b981' },
+          { icon:'⚠️', label:'Low Stock',       val:low,                           color:'#f59e0b' },
+          { icon:'🚨', label:'Out of Stock',    val:out,                           color:'#ef4444' },
+          { icon:'🏆', label:'Top Category',    val:bycat[0]?.category    || '—',  color:'#8b5cf6' },
+          { icon:'🌡️', label:'Peak Season',     val:byseason[0]?.season   || '—',  color:'#06b6d4' },
+          { icon:'📅', label:'Forecast Months', val:'3',                           color:'#f59e0b' },
         ].map(k => (
           <div key={k.label} style={s.kpiItem}>
             <span style={{ fontSize:18 }}>{k.icon}</span>
@@ -291,12 +282,12 @@ export default function Forecast() {
       {/* ── TABS ── */}
       <div style={s.tabs}>
         {[
-          ['overview',  '📊 Overview'],
-          ['forecast',  '🔮 Forecast Chart'],
-          ['reorder',   '📦 Reorder', reorder.length],
-          ['trends',    '📈 Trends'],
-          ['products',  '🏆 Top Products'],
-          ['ai',        '🤖 AI Intelligence'],
+          ['overview', '📊 Overview'],
+          ['forecast', '🔮 Forecast Chart'],
+          ['reorder',  '📦 Reorder', reorder.length],
+          ['trends',   '📈 Trends'],
+          ['products', '🏆 Top Products'],
+          ['ai',       '🤖 AI Intelligence'],
         ].map(([id, label, count]) => (
           <button key={id} onClick={() => setActiveTab(id)}
             style={{ ...s.tab, ...(activeTab===id ? s.tabActive : {}) }}>
@@ -309,69 +300,95 @@ export default function Forecast() {
       {/* ── OVERVIEW TAB ── */}
       {activeTab === 'overview' && (
         <div>
+          {/* No-data hint */}
+          {monthly.length === 0 && bycat.length === 0 && (
+            <div style={s.noDataBanner}>
+              <span style={{ fontSize:28 }}>📭</span>
+              <div>
+                <div style={{ color:'#f1f5f9', fontWeight:600, marginBottom:4 }}>No sales data yet</div>
+                <div style={{ color:'#64748b', fontSize:12 }}>Add sales records to see revenue trends and category analytics here.</div>
+              </div>
+            </div>
+          )}
+
           <div style={s.chartsRow}>
             <div style={s.chartCard}>
               <h3 style={s.chartTitle}>Revenue Trend</h3>
-              <ResponsiveContainer width="100%" height={260}>
-                <AreaChart data={[...monthly].reverse()}>
-                  <defs>
-                    <linearGradient id="revG" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%"  stopColor="#10b981" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                    </linearGradient>
-                    <linearGradient id="proG" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%"  stopColor="#3b82f6" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
-                  <XAxis dataKey="month" tick={{ fill:'#64748b', fontSize:10 }}/>
-                  <YAxis tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
-                  <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
-                  <Legend/>
-                  <Area type="monotone" dataKey="revenue" stroke="#10b981" strokeWidth={2} fill="url(#revG)" name="Revenue"/>
-                  <Area type="monotone" dataKey="profit"  stroke="#3b82f6" strokeWidth={2} fill="url(#proG)" name="Profit"/>
-                </AreaChart>
-              </ResponsiveContainer>
+              {monthly.length > 0 ? (
+                <ResponsiveContainer width="100%" height={260}>
+                  <AreaChart data={[...monthly]}>
+                    <defs>
+                      <linearGradient id="revG" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%"  stopColor="#10b981" stopOpacity={0.3}/>
+                        <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                      </linearGradient>
+                      <linearGradient id="proG" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%"  stopColor="#3b82f6" stopOpacity={0.3}/>
+                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
+                    <XAxis dataKey="month" tick={{ fill:'#64748b', fontSize:10 }}/>
+                    <YAxis tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
+                    <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
+                    <Legend/>
+                    <Area type="monotone" dataKey="revenue" stroke="#10b981" strokeWidth={2} fill="url(#revG)" name="Revenue"/>
+                    <Area type="monotone" dataKey="profit"  stroke="#3b82f6" strokeWidth={2} fill="url(#proG)" name="Profit"/>
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div style={s.emptyChart}>No sales data yet</div>
+              )}
             </div>
+
             <div style={s.chartCard}>
               <h3 style={s.chartTitle}>Sales by Category</h3>
-              <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={bycat}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
-                  <XAxis dataKey="category" tick={{ fill:'#64748b', fontSize:11 }}/>
-                  <YAxis tick={{ fill:'#64748b', fontSize:10 }}/>
-                  <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }}/>
-                  <Bar dataKey="units_sold" name="Units Sold" radius={[4,4,0,0]}>
-                    {bycat.map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              {bycat.length > 0 ? (
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart data={bycat}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
+                    <XAxis dataKey="category" tick={{ fill:'#64748b', fontSize:11 }}/>
+                    <YAxis tick={{ fill:'#64748b', fontSize:10 }}/>
+                    <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }}/>
+                    <Bar dataKey="units_sold" name="Units Sold" radius={[4,4,0,0]}>
+                      {bycat.map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div style={s.emptyChart}>No category data yet</div>
+              )}
             </div>
           </div>
+
           <div style={s.chartsRow}>
             <div style={s.chartCard}>
               <h3 style={s.chartTitle}>Demand by Season</h3>
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={byseason}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
-                  <XAxis dataKey="season" tick={{ fill:'#64748b', fontSize:11 }}/>
-                  <YAxis tick={{ fill:'#64748b', fontSize:10 }}/>
-                  <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }}/>
-                  <Bar dataKey="units_sold" name="Units Sold" radius={[4,4,0,0]}>
-                    {byseason.map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              {byseason.length > 0 ? (
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={byseason}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
+                    <XAxis dataKey="season" tick={{ fill:'#64748b', fontSize:11 }}/>
+                    <YAxis tick={{ fill:'#64748b', fontSize:10 }}/>
+                    <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }}/>
+                    <Bar dataKey="units_sold" name="Units Sold" radius={[4,4,0,0]}>
+                      {byseason.map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div style={s.emptyChart}>No season data — add a "season" field to products</div>
+              )}
             </div>
+
             <div style={s.chartCard}>
               <h3 style={s.chartTitle}>Stock Health Overview</h3>
               <div style={s.healthGrid}>
                 {[
-                  { label:'Healthy Stock', val:Number(health.healthy_stock||0), color:'#10b981', icon:'✅' },
-                  { label:'Low Stock',     val:Number(health.low_stock||0),     color:'#f59e0b', icon:'⚠️' },
-                  { label:'Out of Stock',  val:Number(health.out_of_stock||0),  color:'#ef4444', icon:'🚨' },
-                  { label:'Total Items',   val:Number(health.total_products||0),color:'#3b82f6', icon:'📦' },
+                  { label:'Healthy Stock', val:healthy, color:'#10b981', icon:'✅' },
+                  { label:'Low Stock',     val:low,     color:'#f59e0b', icon:'⚠️' },
+                  { label:'Out of Stock',  val:out,     color:'#ef4444', icon:'🚨' },
+                  { label:'Total Items',   val:total,   color:'#3b82f6', icon:'📦' },
                 ].map(h => (
                   <div key={h.label} style={{ ...s.healthItem, border:`1px solid ${h.color}33` }}>
                     <span style={{ fontSize:24 }}>{h.icon}</span>
@@ -380,18 +397,17 @@ export default function Forecast() {
                   </div>
                 ))}
               </div>
-              {/* Stock health bar */}
               <div style={{ marginTop:16 }}>
                 <div style={{ display:'flex', justifyContent:'space-between', fontSize:11, color:'#64748b', marginBottom:6 }}>
                   <span>Stock Health Score</span>
-                  <span style={{ color: Number(health.healthy_stock||0)/Math.max(Number(health.total_products||1),1)*100 >= 70 ? '#10b981' : '#f59e0b', fontWeight:700 }}>
-                    {Math.round(Number(health.healthy_stock||0)/Math.max(Number(health.total_products||1),1)*100)}%
+                  <span style={{ color: total > 0 && (healthy/total)*100 >= 70 ? '#10b981' : '#f59e0b', fontWeight:700 }}>
+                    {total > 0 ? Math.round((healthy/total)*100) : 0}%
                   </span>
                 </div>
                 <div style={s.healthBar}>
-                  <div style={{ height:'100%', borderRadius:10, background:'#10b981', width:`${Number(health.healthy_stock||0)/Math.max(Number(health.total_products||1),1)*100}%`, transition:'width 0.5s' }}/>
-                  <div style={{ height:'100%', background:'#f59e0b', width:`${Number(health.low_stock||0)/Math.max(Number(health.total_products||1),1)*100}%`, transition:'width 0.5s' }}/>
-                  <div style={{ height:'100%', borderRadius:'0 10px 10px 0', background:'#ef4444', width:`${Number(health.out_of_stock||0)/Math.max(Number(health.total_products||1),1)*100}%`, transition:'width 0.5s' }}/>
+                  <div style={{ height:'100%', borderRadius:total===0?10:0, background:'#10b981', width:`${total>0?(healthy/total)*100:0}%`, transition:'width 0.5s' }}/>
+                  <div style={{ height:'100%', background:'#f59e0b', width:`${total>0?(low/total)*100:0}%`, transition:'width 0.5s' }}/>
+                  <div style={{ height:'100%', borderRadius:'0 10px 10px 0', background:'#ef4444', width:`${total>0?(out/total)*100:0}%`, transition:'width 0.5s' }}/>
                 </div>
                 <div style={{ display:'flex', gap:16, marginTop:6 }}>
                   {[['#10b981','Healthy'],['#f59e0b','Low'],['#ef4444','Out']].map(([c,l]) => (
@@ -414,7 +430,7 @@ export default function Forecast() {
             <div style={s.chartHeaderRow}>
               <div>
                 <h3 style={s.chartTitle}>🔮 AI Revenue Forecast — Next 3 Months</h3>
-                <p style={{ color:'#64748b', fontSize:12, margin:0 }}>Solid bars = actual data · Dashed pattern = AI predicted</p>
+                <p style={{ color:'#64748b', fontSize:12, margin:0 }}>Solid bars = actual data · Lighter bars = AI predicted</p>
               </div>
               <div style={s.forecastLegend}>
                 {[['#3b82f6','Actual Revenue'],['#8b5cf6','Predicted Revenue'],['#10b981','Actual Profit'],['#06b6d4','Predicted Profit']].map(([c,l]) => (
@@ -425,22 +441,25 @@ export default function Forecast() {
                 ))}
               </div>
             </div>
-            <ResponsiveContainer width="100%" height={360}>
-              <BarChart data={forecastChart} barGap={3}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
-                <XAxis dataKey="period" tick={{ fill:'#64748b', fontSize:11 }}/>
-                <YAxis tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
-                <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
-                <Bar dataKey="actual"         fill="#3b82f6" name="Actual Revenue"    radius={[4,4,0,0]}/>
-                <Bar dataKey="predicted"      fill="#8b5cf6" name="Predicted Revenue" radius={[4,4,0,0]} opacity={0.8}/>
-                <Bar dataKey="profit"         fill="#10b981" name="Actual Profit"     radius={[4,4,0,0]}/>
-                <Bar dataKey="profitForecast" fill="#06b6d4" name="Predicted Profit"  radius={[4,4,0,0]} opacity={0.8}/>
-              </BarChart>
-            </ResponsiveContainer>
+            {forecastChart.length > 0 ? (
+              <ResponsiveContainer width="100%" height={360}>
+                <BarChart data={forecastChart} barGap={3}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
+                  <XAxis dataKey="period" tick={{ fill:'#64748b', fontSize:11 }}/>
+                  <YAxis tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
+                  <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
+                  <Bar dataKey="actual"         fill="#3b82f6" name="Actual Revenue"    radius={[4,4,0,0]}/>
+                  <Bar dataKey="predicted"      fill="#8b5cf6" name="Predicted Revenue" radius={[4,4,0,0]} opacity={0.75}/>
+                  <Bar dataKey="profit"         fill="#10b981" name="Actual Profit"     radius={[4,4,0,0]}/>
+                  <Bar dataKey="profitForecast" fill="#06b6d4" name="Predicted Profit"  radius={[4,4,0,0]} opacity={0.75}/>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div style={s.emptyChart}>Not enough sales data to build a forecast (need at least 2 months)</div>
+            )}
           </div>
 
-          {/* Prediction cards */}
-          {aiResult && (
+          {aiResult ? (
             <div>
               <h3 style={{ ...s.chartTitle, marginBottom:12 }}>📍 AI Predictions</h3>
               <div style={s.predGrid}>
@@ -454,8 +473,7 @@ export default function Forecast() {
                 ))}
               </div>
             </div>
-          )}
-          {!aiResult && (
+          ) : (
             <div style={s.runAiHint}>
               <span style={{ fontSize:20 }}>💡</span>
               <span style={{ color:'#64748b', fontSize:13 }}>Run AI Analysis to see detailed predictions and recommendations</span>
@@ -472,7 +490,7 @@ export default function Forecast() {
             <h3 style={s.chartTitle}>📦 Reorder Required — {reorder.length} Products</h3>
             {reorder.length > 0 && (
               <div style={s.reorderTotal}>
-                💵 Total Investment: <b style={{ color:'#ef4444' }}>{fmt(reorder.reduce((a,r)=>a+(Number(r.cost||0)*Number(r.suggested_reorder_qty||0)),0))}</b>
+                💵 Total Investment: <b style={{ color:'#ef4444' }}>{fmt(reorder.reduce((a,r)=>a+(n(r.cost)*n(r.suggested_reorder_qty)),0))}</b>
               </div>
             )}
           </div>
@@ -491,20 +509,20 @@ export default function Forecast() {
                   )}
                 </tr></thead>
                 <tbody>
-                  {reorder.map(item => (
-                    <tr key={item.id} style={s.tr}>
+                  {reorder.map((item,idx) => (
+                    <tr key={item.id || idx} style={s.tr}>
                       <td style={{ ...s.td, fontFamily:'monospace', color:'#64748b', fontSize:11 }}>{item.sku}</td>
                       <td style={{ ...s.td, fontWeight:600, color:'#f1f5f9' }}>{item.name}</td>
                       <td style={s.td}><span style={s.catBadge}>{item.category}</span></td>
-                      <td style={{ ...s.td, color: item.stock_quantity===0?'#ef4444':'#f59e0b', fontWeight:700 }}>{item.stock_quantity}</td>
+                      <td style={{ ...s.td, color:n(item.stock_quantity)===0?'#ef4444':'#f59e0b', fontWeight:700 }}>{item.stock_quantity}</td>
                       <td style={s.td}>{item.reorder_point}</td>
                       <td style={{ ...s.td, color:'#ef4444', fontWeight:600 }}>-{item.shortage}</td>
-                      <td style={s.td}>{Number(item.avg_monthly_sales||0).toFixed(0)}</td>
+                      <td style={s.td}>{Number(n(item.avg_monthly_sales)).toFixed(0)}</td>
                       <td style={{ ...s.td, color:'#10b981', fontWeight:700 }}>{item.suggested_reorder_qty}</td>
-                      <td style={{ ...s.td, color:'#f1f5f9', fontWeight:600 }}>{fmt(Number(item.cost||0)*Number(item.suggested_reorder_qty||0))}</td>
+                      <td style={{ ...s.td, color:'#f1f5f9', fontWeight:600 }}>{fmt(n(item.cost)*n(item.suggested_reorder_qty))}</td>
                       <td style={s.td}>
-                        <span style={{ ...s.statusBadge, background: item.stock_quantity===0?'rgba(239,68,68,0.15)':'rgba(245,158,11,0.15)', color: item.stock_quantity===0?'#ef4444':'#f59e0b' }}>
-                          {item.stock_quantity===0 ? '🚨 Out' : '⚠️ Low'}
+                        <span style={{ ...s.statusBadge, background:n(item.stock_quantity)===0?'rgba(239,68,68,0.15)':'rgba(245,158,11,0.15)', color:n(item.stock_quantity)===0?'#ef4444':'#f59e0b' }}>
+                          {n(item.stock_quantity)===0 ? '🚨 Out' : '⚠️ Low'}
                         </span>
                       </td>
                     </tr>
@@ -521,46 +539,58 @@ export default function Forecast() {
         <div>
           <div style={s.chartCard}>
             <h3 style={s.chartTitle}>Monthly Revenue & Profit Trend</h3>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={[...monthly].reverse()}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
-                <XAxis dataKey="month" tick={{ fill:'#64748b', fontSize:11 }}/>
-                <YAxis tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
-                <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
-                <Legend/>
-                <Line type="monotone" dataKey="revenue" stroke="#10b981" strokeWidth={2.5} dot={{ fill:'#10b981', r:4 }} name="Revenue"/>
-                <Line type="monotone" dataKey="profit"  stroke="#3b82f6" strokeWidth={2.5} dot={{ fill:'#3b82f6', r:4 }} name="Profit"/>
-              </LineChart>
-            </ResponsiveContainer>
+            {monthly.length > 0 ? (
+              <ResponsiveContainer width="100%" height={300}>
+                <LineChart data={[...monthly]}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
+                  <XAxis dataKey="month" tick={{ fill:'#64748b', fontSize:11 }}/>
+                  <YAxis tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
+                  <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
+                  <Legend/>
+                  <Line type="monotone" dataKey="revenue" stroke="#10b981" strokeWidth={2.5} dot={{ fill:'#10b981', r:4 }} name="Revenue"/>
+                  <Line type="monotone" dataKey="profit"  stroke="#3b82f6" strokeWidth={2.5} dot={{ fill:'#3b82f6', r:4 }} name="Profit"/>
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div style={s.emptyChart}>No sales data yet</div>
+            )}
           </div>
           <div style={s.chartsRow}>
             <div style={s.chartCard}>
               <h3 style={s.chartTitle}>Revenue by Category</h3>
-              <ResponsiveContainer width="100%" height={240}>
-                <BarChart data={bycat}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
-                  <XAxis dataKey="category" tick={{ fill:'#64748b', fontSize:10 }}/>
-                  <YAxis tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
-                  <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
-                  <Bar dataKey="revenue" name="Revenue" radius={[4,4,0,0]}>
-                    {bycat.map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              {bycat.length > 0 ? (
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={bycat}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
+                    <XAxis dataKey="category" tick={{ fill:'#64748b', fontSize:10 }}/>
+                    <YAxis tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
+                    <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
+                    <Bar dataKey="revenue" name="Revenue" radius={[4,4,0,0]}>
+                      {bycat.map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div style={s.emptyChart}>No category data</div>
+              )}
             </div>
             <div style={s.chartCard}>
               <h3 style={s.chartTitle}>Revenue by Season</h3>
-              <ResponsiveContainer width="100%" height={240}>
-                <BarChart data={byseason}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
-                  <XAxis dataKey="season" tick={{ fill:'#64748b', fontSize:11 }}/>
-                  <YAxis tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
-                  <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
-                  <Bar dataKey="revenue" name="Revenue" radius={[4,4,0,0]}>
-                    {byseason.map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              {byseason.length > 0 ? (
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={byseason}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b"/>
+                    <XAxis dataKey="season" tick={{ fill:'#64748b', fontSize:11 }}/>
+                    <YAxis tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
+                    <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
+                    <Bar dataKey="revenue" name="Revenue" radius={[4,4,0,0]}>
+                      {byseason.map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div style={s.emptyChart}>No season data — add "season" field to products</div>
+              )}
             </div>
           </div>
         </div>
@@ -572,31 +602,39 @@ export default function Forecast() {
           <div style={s.chartsRow}>
             <div style={s.chartCard}>
               <h3 style={s.chartTitle}>Top Products by Units Sold</h3>
-              <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={topProds.slice(0,8)} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false}/>
-                  <XAxis type="number" tick={{ fill:'#64748b', fontSize:10 }}/>
-                  <YAxis type="category" dataKey="name" tick={{ fill:'#94a3b8', fontSize:9 }} width={120}/>
-                  <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }}/>
-                  <Bar dataKey="units_sold" name="Units Sold" radius={[0,4,4,0]}>
-                    {topProds.slice(0,8).map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              {topProds.length > 0 ? (
+                <ResponsiveContainer width="100%" height={280}>
+                  <BarChart data={topProds.slice(0,8)} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false}/>
+                    <XAxis type="number" tick={{ fill:'#64748b', fontSize:10 }}/>
+                    <YAxis type="category" dataKey="name" tick={{ fill:'#94a3b8', fontSize:9 }} width={120}/>
+                    <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }}/>
+                    <Bar dataKey="units_sold" name="Units Sold" radius={[0,4,4,0]}>
+                      {topProds.slice(0,8).map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div style={s.emptyChart}>No product sales data yet</div>
+              )}
             </div>
             <div style={s.chartCard}>
               <h3 style={s.chartTitle}>Top Products by Revenue</h3>
-              <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={topProds.slice(0,8)} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false}/>
-                  <XAxis type="number" tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
-                  <YAxis type="category" dataKey="name" tick={{ fill:'#94a3b8', fontSize:9 }} width={120}/>
-                  <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
-                  <Bar dataKey="revenue" name="Revenue" radius={[0,4,4,0]}>
-                    {topProds.slice(0,8).map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              {topProds.length > 0 ? (
+                <ResponsiveContainer width="100%" height={280}>
+                  <BarChart data={topProds.slice(0,8)} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false}/>
+                    <XAxis type="number" tick={{ fill:'#64748b', fontSize:10 }} tickFormatter={fmtK}/>
+                    <YAxis type="category" dataKey="name" tick={{ fill:'#94a3b8', fontSize:9 }} width={120}/>
+                    <Tooltip contentStyle={{ background:'#0f172a', border:'1px solid #334155', borderRadius:10 }} formatter={v => fmt(v)}/>
+                    <Bar dataKey="revenue" name="Revenue" radius={[0,4,4,0]}>
+                      {topProds.slice(0,8).map((_,i) => <Cell key={i} fill={COLORS[i%COLORS.length]}/>)}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div style={s.emptyChart}>No product revenue data yet</div>
+              )}
             </div>
           </div>
           <div style={s.chartCard}>
@@ -609,15 +647,15 @@ export default function Forecast() {
               </tr></thead>
               <tbody>
                 {topProds.map((p,i) => (
-                  <tr key={i} style={s.tr}>
+                  <tr key={p.id||i} style={s.tr}>
                     <td style={s.td}>
                       <div style={{ ...s.rankBadge, background:i===0?'#f59e0b':i===1?'#94a3b8':i===2?'#cd7c2f':'#334155' }}>#{i+1}</div>
                     </td>
                     <td style={{ ...s.td, fontFamily:'monospace', fontSize:11, color:'#64748b' }}>{p.sku}</td>
                     <td style={{ ...s.td, fontWeight:600, color:'#f1f5f9' }}>{p.name}</td>
                     <td style={s.td}><span style={s.catBadge}>{p.category}</span></td>
-                    <td style={{ ...s.td, color: p.stock_quantity<=p.reorder_point?'#f59e0b':'#10b981', fontWeight:600 }}>{p.stock_quantity}</td>
-                    <td style={s.td}>{p.units_sold}</td>
+                    <td style={{ ...s.td, color:n(p.stock_quantity)<=n(p.reorder_point)?'#f59e0b':'#10b981', fontWeight:600 }}>{p.stock_quantity}</td>
+                    <td style={s.td}>{p.units_sold || 0}</td>
                     <td style={{ ...s.td, color:'#10b981', fontWeight:600 }}>{fmt(p.revenue)}</td>
                     <td style={{ ...s.td, color:'#3b82f6', fontWeight:600 }}>{fmt(p.profit)}</td>
                   </tr>
@@ -632,7 +670,6 @@ export default function Forecast() {
       {/* ── AI INTELLIGENCE TAB ── */}
       {activeTab === 'ai' && (
         <div>
-          {/* Loading */}
           {aiLoading && (
             <div style={s.aiLoadBox}>
               <div style={s.aiSpinner}/>
@@ -644,7 +681,6 @@ export default function Forecast() {
             </div>
           )}
 
-          {/* Prompt */}
           {!aiLoading && !aiResult && (
             <div style={s.aiPromptBox}>
               <div style={{ fontSize:72, marginBottom:16 }}>🤖</div>
@@ -652,13 +688,10 @@ export default function Forecast() {
               <p style={{ color:'#64748b', maxWidth:500, textAlign:'center', lineHeight:1.7, marginBottom:28 }}>
                 Analyze your entire supply chain with AI. Get stock health scores, revenue predictions, demand forecasts, seasonal insights, and prioritized action recommendations — all based on your real data.
               </p>
-              <button onClick={runAnalysis} style={s.bigAiBtn}>
-                🚀 Launch AI Analysis
-              </button>
+              <button onClick={runAnalysis} style={s.bigAiBtn}>🚀 Launch AI Analysis</button>
             </div>
           )}
 
-          {/* Results */}
           {!aiLoading && aiResult && (
             <div>
               {/* Score banner */}
@@ -670,9 +703,9 @@ export default function Forecast() {
                 </div>
                 <div style={s.scoreMetrics}>
                   {[
-                    { label:'Growth Rate',   val:`${aiResult.growthRate}%`,                             color: Number(aiResult.growthRate)>=0?'#10b981':'#ef4444' },
-                    { label:'Stock Health',  val:`${aiResult.stockScore}%`,                             color: aiResult.stockScore>=70?'#10b981':'#f59e0b' },
-                    { label:'Need Reorder',  val:`${reorder.length}`,                                   color: reorder.length===0?'#10b981':'#ef4444' },
+                    { label:'Growth Rate',   val:`${aiResult.growthRate}%`,                                color:Number(aiResult.growthRate)>=0?'#10b981':'#ef4444' },
+                    { label:'Stock Health',  val:`${aiResult.stockScore}%`,                               color:aiResult.stockScore>=70?'#10b981':'#f59e0b' },
+                    { label:'Need Reorder',  val:`${reorder.length}`,                                     color:reorder.length===0?'#10b981':'#ef4444' },
                     { label:'Next Mo. Rev.', val:`$${Math.round(aiResult.nextMonthRev).toLocaleString()}`, color:'#3b82f6' },
                   ].map(m => (
                     <div key={m.label} style={s.scoreMetric}>
@@ -689,9 +722,9 @@ export default function Forecast() {
                 <div style={s.alertsSection}>
                   <h3 style={{ color:'#ef4444', fontSize:14, margin:'0 0 10px', display:'flex', alignItems:'center', gap:8 }}>🚨 Critical Alerts</h3>
                   {aiResult.alerts.map((a,i) => (
-                    <div key={i} style={{ ...s.alertItem, background: a.level==='critical'?'rgba(239,68,68,0.08)':'rgba(245,158,11,0.08)', border:`1px solid ${a.level==='critical'?'rgba(239,68,68,0.3)':'rgba(245,158,11,0.3)'}` }}>
+                    <div key={i} style={{ ...s.alertItem, background:a.level==='critical'?'rgba(239,68,68,0.08)':'rgba(245,158,11,0.08)', border:`1px solid ${a.level==='critical'?'rgba(239,68,68,0.3)':'rgba(245,158,11,0.3)'}` }}>
                       <span style={{ fontSize:20 }}>{a.icon}</span>
-                      <span style={{ fontSize:13, color: a.level==='critical'?'#fca5a5':'#fde68a' }}>{a.text}</span>
+                      <span style={{ fontSize:13, color:a.level==='critical'?'#fca5a5':'#fde68a' }}>{a.text}</span>
                     </div>
                   ))}
                 </div>
@@ -757,6 +790,9 @@ const s = {
   sub:{fontSize:13,color:'#64748b',margin:0},
   aiBtn:{display:'flex',alignItems:'center',gap:8,padding:'10px 20px',borderRadius:10,border:'none',background:'linear-gradient(135deg,#7c3aed,#3b82f6)',color:'#fff',fontSize:13,fontWeight:600,cursor:'pointer',boxShadow:'0 0 20px rgba(124,58,237,0.3)'},
   btnSpinner:{width:14,height:14,border:'2px solid rgba(255,255,255,0.3)',borderTopColor:'#fff',borderRadius:'50%',animation:'spin 0.8s linear infinite'},
+  errorBanner:{display:'flex',alignItems:'center',gap:12,background:'rgba(239,68,68,0.08)',border:'1px solid rgba(239,68,68,0.25)',borderRadius:10,padding:'12px 16px',marginBottom:16},
+  retryBtn:{marginLeft:'auto',padding:'5px 12px',borderRadius:7,border:'1px solid rgba(239,68,68,0.4)',background:'transparent',color:'#fca5a5',cursor:'pointer',fontSize:12},
+  noDataBanner:{display:'flex',alignItems:'center',gap:16,background:'rgba(59,130,246,0.06)',border:'1px solid rgba(59,130,246,0.2)',borderRadius:10,padding:'16px 20px',marginBottom:20},
   kpiStrip:{display:'grid',gridTemplateColumns:'repeat(8,1fr)',gap:8,marginBottom:20},
   kpiItem:{background:'#1e293b',borderRadius:10,padding:'12px 8px',border:'1px solid #334155',textAlign:'center'},
   kpiVal:{fontSize:16,fontWeight:700,marginTop:4},
@@ -770,6 +806,7 @@ const s = {
   chartTitle:{fontSize:15,fontWeight:600,color:'#f1f5f9',margin:'0 0 16px'},
   chartHeaderRow:{display:'flex',alignItems:'flex-start',justifyContent:'space-between',marginBottom:16},
   forecastLegend:{display:'flex',flexDirection:'column',gap:6},
+  emptyChart:{display:'flex',alignItems:'center',justifyContent:'center',height:200,color:'#475569',fontSize:13,fontStyle:'italic'},
   healthGrid:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:8},
   healthItem:{borderRadius:10,padding:'14px',textAlign:'center',background:'#0f172a'},
   healthBar:{display:'flex',background:'#334155',borderRadius:10,height:10,overflow:'hidden'},
@@ -810,4 +847,4 @@ const s = {
   recPriority:{padding:'3px 10px',borderRadius:20,fontSize:11,fontWeight:700,flexShrink:0},
   recCategory:{padding:'3px 10px',borderRadius:20,fontSize:11,fontWeight:600,flexShrink:0},
   recText:{fontSize:13,color:'#cbd5e1',lineHeight:1.5},
-}; 
+};

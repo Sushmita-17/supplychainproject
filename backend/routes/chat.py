@@ -7,7 +7,40 @@ from datetime import datetime
 
 chat_bp = Blueprint('chat', __name__)
 
+
+def send_chat_notification(sender_id, receiver_id, message, sender_name):
+    """Send notification to receiver when they get a new message"""
+    
+    title = f"💬 New Message from {sender_name}"
+    # Truncate message for notification (first 100 chars)
+    short_msg = message[:100] + "..." if len(message) > 100 else message
+    notification_msg = f"You have a new message: \"{short_msg}\""
+    
+    # Check if an unread notification already exists for this sender
+    existing = query("""
+        SELECT id FROM notifications 
+        WHERE user_id = %s AND type = 'chat' AND is_read = 0 AND title LIKE %s
+        LIMIT 1
+    """, (receiver_id, f"%{sender_name}%"), fetchone=True)
+    
+    if not existing:
+        # Create new notification
+        query("""
+            INSERT INTO notifications (user_id, title, message, type, is_read, created_at)
+            VALUES (%s, %s, %s, 'chat', 0, NOW())
+        """, (receiver_id, title, notification_msg), commit=True)
+    else:
+        # Update existing notification to show multiple messages
+        query("""
+            UPDATE notifications 
+            SET message = CONCAT(message, '\n• New message from ', %s),
+                created_at = NOW()
+            WHERE id = %s
+        """, (sender_name, existing['id']), commit=True)
+
+
 # ─── PRIVATE CHAT ────────────────────────────────────────────
+
 @chat_bp.route('/users', methods=['GET'])
 @token_required
 def get_chat_users(current_user):
@@ -20,6 +53,7 @@ def get_chat_users(current_user):
         ORDER BY role, username
     """, (current_user['id'], current_user['id']))
     return jsonify({'users': users or []})
+
 
 @chat_bp.route('/history/<int:other_id>', methods=['GET'])
 @token_required
@@ -36,11 +70,21 @@ def get_history(current_user, other_id):
         ORDER BY m.created_at ASC
         LIMIT 100
     """, (current_user['id'], other_id, other_id, current_user['id']))
+    
+    # Mark messages as read
     query("""
         UPDATE chat_messages SET is_read=1
         WHERE sender_id=%s AND receiver_id=%s AND is_read=0
     """, (other_id, current_user['id']), commit=True)
+    
+    # Also mark notifications as read
+    query("""
+        UPDATE notifications SET is_read=1
+        WHERE user_id=%s AND type='chat' AND is_read=0
+    """, (current_user['id'],), commit=True)
+    
     return jsonify({'messages': msgs or []})
+
 
 @chat_bp.route('/send', methods=['POST'])
 @token_required
@@ -48,14 +92,33 @@ def send_message(current_user):
     data = request.json
     receiver_id = data.get('receiver_id')
     message = data.get('message', '').strip()
+    
     if not message:
         return jsonify({'error': 'Message required'}), 400
+    
     if receiver_id:
+        # Insert message
         query("""
             INSERT INTO chat_messages (sender_id, receiver_id, message, type)
             VALUES (%s, %s, %s, 'user')
         """, (current_user['id'], receiver_id, message), commit=True)
+        
+        # Send notification to receiver
+        send_chat_notification(
+            sender_id=current_user['id'],
+            receiver_id=receiver_id,
+            message=message,
+            sender_name=current_user['username']
+        )
+        
+        # If receiver is admin/staff, also send to all admins? (optional)
+        receiver = query("SELECT role FROM users WHERE id=%s", (receiver_id,), fetchone=True)
+        if receiver and receiver['role'].lower() in ['admin', 'staff']:
+            # Additional notification for all admins (optional)
+            pass
+    
     return jsonify({'message': 'Sent!'})
+
 
 @chat_bp.route('/unread', methods=['GET'])
 @token_required
@@ -66,6 +129,7 @@ def get_unread(current_user):
     """, (current_user['id'],), fetchone=True)
     return jsonify({'count': result['count'] if result else 0})
 
+
 @chat_bp.route('/read/<int:sender_id>', methods=['PUT'])
 @token_required
 def mark_read(current_user, sender_id):
@@ -75,7 +139,9 @@ def mark_read(current_user, sender_id):
     """, (sender_id, current_user['id']), commit=True)
     return jsonify({'message': 'Marked as read'})
 
+
 # ─── AI BOT ──────────────────────────────────────────────────
+
 @chat_bp.route('/bot', methods=['POST'])
 @token_required
 def bot_reply(current_user):
@@ -83,6 +149,7 @@ def bot_reply(current_user):
     msg = data.get('message', '').lower().strip()
     reply = get_bot_response(msg)
     return jsonify({'reply': reply})
+
 
 def get_bot_response(msg):
     # ── Inventory ──

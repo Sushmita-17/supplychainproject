@@ -19,15 +19,21 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = async (credentials) => {
-    const res = await API.post('/auth/login', credentials);
-    localStorage.setItem('token', res.data.token);
-    setUser(res.data.user);
-    return res.data;  // ← redirect pani aaucha aba
+    try {
+      const res = await API.post('/auth/login', credentials);
+      localStorage.setItem('token', res.data.token);
+      setUser(res.data.user);
+      return res.data;
+    } catch (error) {
+      throw error;
+    }
   };
 
   const logout = () => {
-    localStorage.removeItem('token');
+    console.log('Logout function called');
+    localStorage.clear();  // Clear everything
     setUser(null);
+    console.log('LocalStorage cleared');
   };
 
   return (

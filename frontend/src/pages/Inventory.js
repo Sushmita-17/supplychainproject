@@ -2,6 +2,7 @@ import { AlertTriangle, Download, Edit2, Plus, RefreshCw, Search, Trash2 } from 
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useParams, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import API from '../utils/api';
 
 const CATEGORIES = ['All','Bed','Chair','Sofa','Table','Desk'];
@@ -30,6 +31,7 @@ function Modal({ title, onClose, children }) {
 const EMPTY = { name:'', category:'Bed', material:'Wood', color:'Brown', location:'Urban', season:'Spring', store_type:'Retail', brand:'BrandA', price:'', cost:'', stock_quantity:'', reorder_point:'10', discount_percentage:'0', delivery_days:'7' };
 
 export default function Inventory() {
+  const { user } = useAuth();
   const { category: urlCategory } = useParams();
   const [searchParams] = useSearchParams();
 
@@ -48,6 +50,21 @@ export default function Inventory() {
   const [saving, setSaving] = useState(false);
   const [lowStockOnly, setLowStockOnly] = useState(searchParams.get('low_stock') === 'true');
   const PER_PAGE = 20;
+
+  // Role-based access
+  const userRole = user?.role?.toLowerCase();
+  const isAdmin = userRole === 'admin';
+  const isStaff = userRole === 'staff';
+  const isSupplier = userRole === 'supplier';
+  const isCustomer = userRole === 'customer';
+  
+  // Permissions
+  const canEdit = isAdmin || isStaff;  // Admin and Staff can add/edit/delete
+  const canOnlyView = isSupplier || isCustomer;  // Supplier and Customer can only view
+  const canAdd = isAdmin || isStaff;
+  const canDelete = isAdmin || isStaff;
+  const canExport = isAdmin || isStaff;
+  const canAutoReorder = isAdmin || isStaff;
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
@@ -68,11 +85,23 @@ export default function Inventory() {
   useEffect(() => { API.get('/inventory/stats').then(r => setStats(r.data)).catch(() => {}); }, []);
   useEffect(() => { if (urlCategory) setCategory(urlCategory); }, [urlCategory]);
 
-  const openAdd = () => { setEditing(null); setForm(EMPTY); setShowModal(true); };
-  const openEdit = item => { setEditing(item); setForm({ ...item }); setShowModal(true); };
+  const openAdd = () => { 
+    if (!canAdd) return;
+    setEditing(null); 
+    setForm(EMPTY); 
+    setShowModal(true); 
+  };
+  
+  const openEdit = item => { 
+    if (!canEdit) return;
+    setEditing(item); 
+    setForm({ ...item }); 
+    setShowModal(true); 
+  };
 
   const save = async e => {
     e.preventDefault();
+    if (!canEdit) return;
     setSaving(true);
     try {
       if (editing) {
@@ -90,6 +119,7 @@ export default function Inventory() {
   };
 
   const del = async item => {
+    if (!canDelete) return;
     if (!window.confirm(`Delete "${item.name}"?`)) return;
     try {
       await API.delete(`/inventory/${item.id}`);
@@ -98,8 +128,13 @@ export default function Inventory() {
     } catch { toast.error('Delete failed'); }
   };
 
-  const exportCSV = () => window.open('http://localhost:5000/api/reports/export/csv?type=inventory', '_blank');
+  const exportCSV = () => {
+    if (!canExport) return;
+    window.open('http://localhost:5000/api/reports/export/csv?type=inventory', '_blank');
+  };
+  
   const autoReorder = async () => {
+    if (!canAutoReorder) return;
     try {
       const r = await API.post('/reorder/auto');
       toast.success(r.data.message);
@@ -123,14 +158,24 @@ export default function Inventory() {
           <h1 style={s.h1}>{CATEGORY_ICONS[category] || '📦'} Inventory {category !== 'All' ? `— ${category}s` : ''}</h1>
           <p style={s.sub}>{total} products • {stats?.stats?.low_stock_count || 0} low stock</p>
         </div>
-        <div style={s.actions}>
-          <button onClick={autoReorder} style={s.btnSecondary}><RefreshCw size={16}/> Auto Reorder</button>
-          <button onClick={exportCSV} style={s.btnSecondary}><Download size={16}/> Export CSV</button>
-          <button onClick={openAdd} style={s.btnPrimary}><Plus size={16}/> Add Product</button>
-        </div>
+        
+        {/* Action Buttons - Hidden for Customer and Supplier */}
+        {(canAutoReorder || canExport || canAdd) && (
+          <div style={s.actions}>
+            {canAutoReorder && (
+              <button onClick={autoReorder} style={s.btnSecondary}><RefreshCw size={16}/> Auto Reorder</button>
+            )}
+            {canExport && (
+              <button onClick={exportCSV} style={s.btnSecondary}><Download size={16}/> Export CSV</button>
+            )}
+            {canAdd && (
+              <button onClick={openAdd} style={s.btnPrimary}><Plus size={16}/> Add Product</button>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Stats cards */}
+      {/* Stats cards - Visible to all */}
       {stats && (
         <div style={s.statsRow}>
           {[
@@ -147,7 +192,7 @@ export default function Inventory() {
         </div>
       )}
 
-      {/* Category tabs */}
+      {/* Category tabs - Visible to all */}
       <div style={s.tabs}>
         {CATEGORIES.map(cat => (
           <button key={cat} onClick={() => { setCategory(cat); setPage(1); }}
@@ -161,7 +206,7 @@ export default function Inventory() {
         </button>
       </div>
 
-      {/* Filters */}
+      {/* Filters - Visible to all */}
       <div style={s.filters}>
         <div style={s.searchWrap}>
           <Search size={16} style={s.searchIcon} />
@@ -183,9 +228,13 @@ export default function Inventory() {
         ) : (
           <table style={s.table}>
             <thead>
-              <tr>{['SKU','Product','Category','Material','Color','Location','Brand','Price','Cost','Stock','Reorder','Status','Actions'].map(h => (
-                <th key={h} style={s.th}>{h}</th>
-              ))}</tr>
+              <tr>
+                {['SKU','Product','Category','Material','Color','Location','Brand','Price','Cost','Stock','Reorder','Status'].map(h => (
+                  <th key={h} style={s.th}>{h}</th>
+                ))}
+                {/* Actions column only for Admin/Staff */}
+                {(canEdit) && <th key="actions" style={s.th}>Actions</th>}
+               </tr>
             </thead>
             <tbody>
               {items.map(item => {
@@ -214,17 +263,20 @@ export default function Inventory() {
                     <td style={s.td}>
                       <span style={{ ...s.statusBadge, background: st.color + '22', color: st.color }}>{st.label}</span>
                     </td>
-                    <td style={s.td}>
-                      <div style={s.rowActions}>
-                        <button onClick={() => openEdit(item)} style={s.editBtn}><Edit2 size={14}/></button>
-                        <button onClick={() => del(item)} style={s.delBtn}><Trash2 size={14}/></button>
-                      </div>
-                    </td>
+                    {/* Actions - Only for Admin/Staff */}
+                    {canEdit && (
+                      <td style={s.td}>
+                        <div style={s.rowActions}>
+                          <button onClick={() => openEdit(item)} style={s.editBtn}><Edit2 size={14}/></button>
+                          <button onClick={() => del(item)} style={s.delBtn}><Trash2 size={14}/></button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
               {items.length === 0 && (
-                <tr><td colSpan={13} style={{ ...s.td, textAlign:'center', padding:40, color:'#475569' }}>No products found</td></tr>
+                <tr><td colSpan={canEdit ? 13 : 12} style={{ ...s.td, textAlign:'center', padding:40, color:'#475569' }}>No products found</td></tr>
               )}
             </tbody>
           </table>
@@ -240,8 +292,8 @@ export default function Inventory() {
         </div>
       )}
 
-      {/* Add/Edit Modal */}
-      {showModal && (
+      {/* Add/Edit Modal - Only for Admin/Staff */}
+      {showModal && (canEdit) && (
         <Modal title={editing ? 'Edit Product' : 'Add New Product'} onClose={() => setShowModal(false)}>
           <form onSubmit={save} style={s.modalForm}>
             <div style={s.formGrid}>
@@ -314,11 +366,11 @@ export default function Inventory() {
 }
 
 const s = {
-  page:{fontFamily:'Inter,sans-serif'},
-  header:{display:'flex',alignItems:'flex-start',justifyContent:'space-between',marginBottom:20},
+  page:{fontFamily:'Inter,sans-serif', background:'#0f172a', minHeight:'100vh', padding:'24px'},
+  header:{display:'flex',alignItems:'flex-start',justifyContent:'space-between',marginBottom:20, flexWrap:'wrap', gap:16},
   h1:{fontSize:22,fontWeight:700,color:'#f1f5f9',margin:0},
   sub:{color:'#64748b',fontSize:13,margin:'4px 0 0'},
-  actions:{display:'flex',gap:10},
+  actions:{display:'flex',gap:10, flexWrap:'wrap'},
   btnPrimary:{display:'flex',alignItems:'center',gap:6,padding:'9px 16px',borderRadius:8,border:'none',background:'linear-gradient(135deg,#3b82f6,#8b5cf6)',color:'#fff',fontSize:13,fontWeight:600,cursor:'pointer'},
   btnSecondary:{display:'flex',alignItems:'center',gap:6,padding:'9px 16px',borderRadius:8,border:'1px solid #334155',background:'transparent',color:'#94a3b8',fontSize:13,cursor:'pointer'},
   statsRow:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:12,marginBottom:20},

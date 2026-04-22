@@ -5,76 +5,78 @@ import { useAuth } from '../context/AuthContext';
 
 const API = 'http://localhost:5000/api';
 
+const roleColors = {
+  admin: { bg: '#fee2e2', color: '#dc2626' },
+  staff: { bg: '#dbeafe', color: '#2563eb' },
+  supplier: { bg: '#fef3c7', color: '#d97706' },
+  customer: { bg: '#d1fae5', color: '#059669' },
+};
+
 export default function Settings() {
   const { user } = useAuth();
   const token = localStorage.getItem('token');
   const headers = { Authorization: `Bearer ${token}` };
 
+  // ✅ Pull real user data from AuthContext
+  const userName  = user?.username || user?.full_name || 'User';
+  const userEmail = user?.email || '';
+  const userRole  = user?.role || 'staff';
+  const initial   = userName[0]?.toUpperCase();
+  const rc        = roleColors[userRole] || roleColors.staff;
+
   const [activeTab, setActiveTab] = useState('profile');
-  const [loading, setLoading] = useState(false);
+  const [loading,   setLoading]   = useState(false);
 
   const [profile, setProfile] = useState({
-    username: '', full_name: '', email: '', phone: '', role: ''
+    username: userName, full_name: '', email: userEmail, phone: '', role: userRole,
   });
 
   const [passwords, setPasswords] = useState({
-    current_password: '', new_password: '', confirm_password: ''
+    current_password: '', new_password: '', confirm_password: '',
   });
 
   const [settings, setSettings] = useState({
-    theme: 'light', language: 'english',
-    notifications_enabled: true, email_alerts: true,
-    low_stock_alerts: true, currency: 'NPR',
-    timezone: 'Asia/Kathmandu'
+    theme: 'dark', language: 'english',
+    notifications_enabled: true, email_alerts: true, low_stock_alerts: true,
+    currency: 'NPR', timezone: 'Asia/Kathmandu',
+    date_format: 'DD/MM/YYYY', compact_view: false,
   });
 
-  useEffect(() => { fetchSettings(); }, []);
-
-  const fetchSettings = async () => {
-    try {
-      const res = await axios.get(`${API}/settings/`, { headers });
-      if (res.data.profile) setProfile(res.data.profile);
-      if (res.data.settings) setSettings(res.data.settings);
-    } catch (e) {
-      toast.error('Failed to load settings');
-    }
-  };
+  useEffect(() => {
+    axios.get(`${API}/settings/`, { headers })
+      .then(r => {
+        if (r.data.profile)  setProfile(p  => ({ ...p,  ...r.data.profile  }));
+        if (r.data.settings) setSettings(s => ({ ...s,  ...r.data.settings }));
+      }).catch(() => {
+        const t = localStorage.getItem('theme');
+        if (t) setSettings(s => ({ ...s, theme: t }));
+      });
+  }, []);
 
   const saveProfile = async () => {
     setLoading(true);
     try {
-      await axios.put(`${API}/settings/profile`, {
-        full_name: profile.full_name,
-        email: profile.email,
-        phone: profile.phone
-      }, { headers });
-      toast.success('Profile updated successfully!');
-    } catch (e) {
-      toast.error(e.response?.data?.error || 'Failed to update profile');
-    }
+      await axios.put(`${API}/settings/profile`,
+        { full_name: profile.full_name, email: profile.email, phone: profile.phone },
+        { headers });
+      toast.success('Profile updated!');
+    } catch (e) { toast.error(e.response?.data?.error || 'Failed'); }
     setLoading(false);
   };
 
   const changePassword = async () => {
-    if (passwords.new_password !== passwords.confirm_password) {
-      toast.error('New passwords do not match!');
-      return;
-    }
-    if (passwords.new_password.length < 6) {
-      toast.error('Password must be at least 6 characters!');
-      return;
-    }
+    if (passwords.new_password !== passwords.confirm_password)
+      return toast.error('Passwords do not match!');
+    if (passwords.new_password.length < 6)
+      return toast.error('Minimum 6 characters!');
     setLoading(true);
     try {
-      await axios.put(`${API}/settings/change-password`, {
-        current_password: passwords.current_password,
-        new_password: passwords.new_password
-      }, { headers });
-      toast.success('Password changed successfully!');
+      await axios.put(`${API}/settings/change-password`,
+        { current_password: passwords.current_password, new_password: passwords.new_password },
+        { headers });
+      toast.success('Password changed!');
       setPasswords({ current_password: '', new_password: '', confirm_password: '' });
-    } catch (e) {
-      toast.error(e.response?.data?.error || 'Failed to change password');
-    }
+    } catch (e) { toast.error(e.response?.data?.error || 'Failed'); }
     setLoading(false);
   };
 
@@ -82,332 +84,319 @@ export default function Settings() {
     setLoading(true);
     try {
       await axios.put(`${API}/settings/update`, settings, { headers });
-      toast.success('Settings saved successfully!');
-    } catch (e) {
-      toast.error('Failed to save settings');
-    }
+      localStorage.setItem('theme', settings.theme);
+      toast.success('Settings saved!');
+    } catch (e) { toast.error('Failed to save'); }
     setLoading(false);
   };
 
   const tabs = [
-    { id: 'profile', label: '👤 Profile', },
-    { id: 'password', label: '🔒 Password', },
-    { id: 'system', label: '⚙️ System', },
-    { id: 'about', label: 'ℹ️ About', },
+    { id: 'profile',       label: 'Profile',       icon: '👤' },
+    { id: 'password',      label: 'Password',      icon: '🔒' },
+    { id: 'preferences',   label: 'Preferences',   icon: '⚙️' },
+    { id: 'notifications', label: 'Notifications', icon: '🔔' },
+    { id: 'about',         label: 'About',         icon: 'ℹ️' },
   ];
 
   return (
-    <div style={{ padding: '24px', maxWidth: '900px', margin: '0 auto' }}>
-      {/* Header */}
-      <div style={{ marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#1e293b', margin: 0 }}>
-          ⚙️ Settings
-        </h1>
-        <p style={{ color: '#64748b', marginTop: '4px' }}>
-          Manage your profile, password and system preferences
-        </p>
+    <div style={s.page}>
+
+      {/* Page title */}
+      <div style={s.pageHeader}>
+        <div>
+          <h1 style={s.pageTitle}>Settings</h1>
+          <p style={s.pageSubtitle}>Manage your account and system preferences</p>
+        </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '24px' }}>
-        {/* Sidebar */}
-        <div style={{
-          width: '200px', flexShrink: 0,
-          background: '#fff', borderRadius: '12px',
-          border: '1px solid #e2e8f0', padding: '8px',
-          height: 'fit-content'
-        }}>
+      <div style={s.layout}>
+
+        {/* ── Sidebar ── */}
+        <aside style={s.sidebar}>
           {/* Avatar */}
-          <div style={{ textAlign: 'center', padding: '16px 8px', borderBottom: '1px solid #f1f5f9', marginBottom: '8px' }}>
-            <div style={{
-              width: '60px', height: '60px', borderRadius: '50%',
-              background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              margin: '0 auto 8px', fontSize: '24px', color: '#fff', fontWeight: 700
-            }}>
-              {(profile.full_name || profile.username || 'U')[0].toUpperCase()}
-            </div>
-            <div style={{ fontWeight: 600, fontSize: '13px', color: '#1e293b' }}>
-              {profile.full_name || profile.username}
-            </div>
-            <div style={{
-              display: 'inline-block', marginTop: '4px',
-              padding: '2px 8px', borderRadius: '99px',
-              background: profile.role === 'admin' ? '#fee2e2' : '#dbeafe',
-              color: profile.role === 'admin' ? '#dc2626' : '#2563eb',
-              fontSize: '11px', fontWeight: 600, textTransform: 'capitalize'
-            }}>
-              {profile.role}
-            </div>
+          <div style={s.avatarSection}>
+            <div style={s.avatar}>{initial}</div>
+            <div style={s.avatarName}>{userName}</div>
+            <span style={{ ...s.roleBadge, background: rc.bg, color: rc.color }}>
+              {userRole.charAt(0).toUpperCase() + userRole.slice(1)}
+            </span>
+            {userEmail && <div style={s.avatarEmail}>{userEmail}</div>}
           </div>
 
-          {tabs.map(tab => (
-            <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-              style={{
-                width: '100%', textAlign: 'left', padding: '10px 12px',
-                borderRadius: '8px', border: 'none', cursor: 'pointer',
-                background: activeTab === tab.id ? '#f1f5f9' : 'transparent',
-                color: activeTab === tab.id ? '#6366f1' : '#64748b',
-                fontWeight: activeTab === tab.id ? 600 : 400,
-                fontSize: '13px', marginBottom: '2px',
-                transition: 'all 0.2s'
-              }}>
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Content */}
-        <div style={{ flex: 1 }}>
-
-          {/* Profile Tab */}
-          {activeTab === 'profile' && (
-            <div style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '24px' }}>
-              <h2 style={{ fontSize: '18px', fontWeight: 600, color: '#1e293b', marginBottom: '20px' }}>
-                👤 Profile Information
-              </h2>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                {[
-                  { label: 'Username', key: 'username', disabled: true, icon: '👤' },
-                  { label: 'Role', key: 'role', disabled: true, icon: '🎭' },
-                  { label: 'Full Name', key: 'full_name', disabled: false, icon: '📝' },
-                  { label: 'Email', key: 'email', disabled: false, icon: '📧' },
-                  { label: 'Phone', key: 'phone', disabled: false, icon: '📱' },
-                ].map(field => (
-                  <div key={field.key} style={{ gridColumn: field.key === 'phone' ? 'span 2' : 'span 1' }}>
-                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#374151', marginBottom: '6px' }}>
-                      {field.icon} {field.label}
-                    </label>
-                    <input
-                      value={profile[field.key] || ''}
-                      disabled={field.disabled}
-                      onChange={e => setProfile({ ...profile, [field.key]: e.target.value })}
-                      style={{
-                        width: '100%', padding: '10px 12px',
-                        border: '1px solid #e2e8f0', borderRadius: '8px',
-                        fontSize: '14px', outline: 'none',
-                        background: field.disabled ? '#f8fafc' : '#fff',
-                        color: field.disabled ? '#94a3b8' : '#1e293b',
-                        boxSizing: 'border-box'
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-              <button onClick={saveProfile} disabled={loading}
+          {/* Tabs */}
+          <nav style={s.tabList}>
+            {tabs.map(t => (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
                 style={{
-                  marginTop: '20px', padding: '10px 24px',
-                  background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-                  color: '#fff', border: 'none', borderRadius: '8px',
-                  cursor: 'pointer', fontWeight: 600, fontSize: '14px'
-                }}>
-                {loading ? '⏳ Saving...' : '💾 Save Profile'}
+                  ...s.tabBtn,
+                  background:  activeTab === t.id ? 'rgba(99,102,241,0.15)' : 'transparent',
+                  color:       activeTab === t.id ? '#818cf8' : '#94a3b8',
+                  borderLeft:  activeTab === t.id ? '3px solid #6366f1' : '3px solid transparent',
+                  fontWeight:  activeTab === t.id ? 600 : 400,
+                }}
+              >
+                <span style={{ fontSize: 16 }}>{t.icon}</span>
+                <span>{t.label}</span>
               </button>
-            </div>
+            ))}
+          </nav>
+        </aside>
+
+        {/* ── Content Panel ── */}
+        <main style={s.panel}>
+
+          {/* PROFILE */}
+          {activeTab === 'profile' && (
+            <Section title="Profile Information">
+              <div style={s.grid2}>
+                <Field label="Username">
+                  <input value={profile.username} disabled style={s.inputDisabled}/>
+                </Field>
+                <Field label="Role">
+                  <input value={profile.role} disabled style={s.inputDisabled}/>
+                </Field>
+                <Field label="Full Name">
+                  <input
+                    value={profile.full_name}
+                    onChange={e => setProfile({ ...profile, full_name: e.target.value })}
+                    placeholder="Your full name"
+                    style={s.input}
+                  />
+                </Field>
+                <Field label="Email">
+                  <input
+                    type="email"
+                    value={profile.email}
+                    onChange={e => setProfile({ ...profile, email: e.target.value })}
+                    placeholder="your@email.com"
+                    style={s.input}
+                  />
+                </Field>
+                <Field label="Phone" span>
+                  <input
+                    value={profile.phone}
+                    onChange={e => setProfile({ ...profile, phone: e.target.value })}
+                    placeholder="+977 98XXXXXXXX"
+                    style={s.input}
+                  />
+                </Field>
+              </div>
+              <SaveBtn onClick={saveProfile} loading={loading} label="Save Profile"/>
+            </Section>
           )}
 
-          {/* Password Tab */}
+          {/* PASSWORD */}
           {activeTab === 'password' && (
-            <div style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '24px' }}>
-              <h2 style={{ fontSize: '18px', fontWeight: 600, color: '#1e293b', marginBottom: '20px' }}>
-                🔒 Change Password
-              </h2>
-              <div style={{ maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <Section title="Change Password">
+              <div style={{ maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {[
-                  { label: 'Current Password', key: 'current_password', placeholder: 'Enter current password' },
-                  { label: 'New Password', key: 'new_password', placeholder: 'Enter new password' },
-                  { label: 'Confirm New Password', key: 'confirm_password', placeholder: 'Confirm new password' },
-                ].map(field => (
-                  <div key={field.key}>
-                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#374151', marginBottom: '6px' }}>
-                      🔑 {field.label}
-                    </label>
+                  { label: 'Current Password', key: 'current_password' },
+                  { label: 'New Password',     key: 'new_password'     },
+                  { label: 'Confirm Password', key: 'confirm_password' },
+                ].map(({ label, key }) => (
+                  <Field key={key} label={label}>
                     <input
                       type="password"
-                      placeholder={field.placeholder}
-                      value={passwords[field.key]}
-                      onChange={e => setPasswords({ ...passwords, [field.key]: e.target.value })}
-                      style={{
-                        width: '100%', padding: '10px 12px',
-                        border: '1px solid #e2e8f0', borderRadius: '8px',
-                        fontSize: '14px', outline: 'none', boxSizing: 'border-box'
-                      }}
+                      value={passwords[key]}
+                      onChange={e => setPasswords({ ...passwords, [key]: e.target.value })}
+                      placeholder={label}
+                      style={s.input}
                     />
-                  </div>
+                  </Field>
                 ))}
-                {/* Password strength */}
                 {passwords.new_password && (
-                  <div style={{ padding: '10px 12px', borderRadius: '8px', background: '#f8fafc', fontSize: '13px' }}>
-                    Password strength:&nbsp;
-                    <span style={{
-                      fontWeight: 600,
-                      color: passwords.new_password.length < 6 ? '#ef4444'
-                        : passwords.new_password.length < 10 ? '#f59e0b' : '#10b981'
-                    }}>
-                      {passwords.new_password.length < 6 ? '❌ Weak'
-                        : passwords.new_password.length < 10 ? '⚠️ Medium' : '✅ Strong'}
-                    </span>
+                  <div style={{
+                    ...s.strengthBar,
+                    background: passwords.new_password.length < 6 ? '#fecaca' : passwords.new_password.length < 10 ? '#fef3c7' : '#d1fae5',
+                    color:      passwords.new_password.length < 6 ? '#dc2626' : passwords.new_password.length < 10 ? '#d97706' : '#059669',
+                  }}>
+                    Strength: {passwords.new_password.length < 6 ? 'Weak' : passwords.new_password.length < 10 ? 'Medium' : 'Strong'}
                   </div>
                 )}
-                <button onClick={changePassword} disabled={loading}
-                  style={{
-                    padding: '10px 24px',
-                    background: 'linear-gradient(135deg, #ef4444, #dc2626)',
-                    color: '#fff', border: 'none', borderRadius: '8px',
-                    cursor: 'pointer', fontWeight: 600, fontSize: '14px'
-                  }}>
-                  {loading ? '⏳ Changing...' : '🔒 Change Password'}
-                </button>
+                <SaveBtn onClick={changePassword} loading={loading} label="Update Password" danger/>
               </div>
-            </div>
+            </Section>
           )}
 
-          {/* System Tab */}
-          {activeTab === 'system' && (
-            <div style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '24px' }}>
-              <h2 style={{ fontSize: '18px', fontWeight: 600, color: '#1e293b', marginBottom: '20px' }}>
-                ⚙️ System Preferences
-              </h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {/* PREFERENCES */}
+          {activeTab === 'preferences' && (
+            <Section title="System Preferences">
+              <div style={s.prefGrid}>
+                <PrefCard label="🎨 Theme">
+                  <ToggleRow
+                    options={[{ label: '☀️ Light', val: 'light' }, { label: '🌙 Dark', val: 'dark' }]}
+                    value={settings.theme}
+                    onChange={v => setSettings({ ...settings, theme: v })}
+                  />
+                </PrefCard>
+                <PrefCard label="📐 View">
+                  <ToggleRow
+                    options={[{ label: 'Comfortable', val: false }, { label: 'Compact', val: true }]}
+                    value={settings.compact_view}
+                    onChange={v => setSettings({ ...settings, compact_view: v })}
+                  />
+                </PrefCard>
+                {[
+                  { label: '💰 Currency', key: 'currency', opts: [['NPR','🇳🇵 NPR'],['USD','🇺🇸 USD'],['INR','🇮🇳 INR'],['EUR','🇪🇺 EUR'],['GBP','🇬🇧 GBP']] },
+                  { label: '🌐 Language', key: 'language', opts: [['english','🇬🇧 English'],['nepali','🇳🇵 Nepali']] },
+                  { label: '📅 Date Format', key: 'date_format', opts: [['DD/MM/YYYY','DD/MM/YYYY'],['MM/DD/YYYY','MM/DD/YYYY'],['YYYY-MM-DD','YYYY-MM-DD']] },
+                  { label: '🕐 Timezone', key: 'timezone', opts: [['Asia/Kathmandu','🇳🇵 Kathmandu'],['Asia/Kolkata','🇮🇳 Kolkata'],['Europe/London','🇬🇧 London'],['America/New_York','🇺🇸 New York']] },
+                ].map(({ label, key, opts }) => (
+                  <PrefCard key={key} label={label}>
+                    <select value={settings[key]} onChange={e => setSettings({ ...settings, [key]: e.target.value })} style={s.select}>
+                      {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                  </PrefCard>
+                ))}
+              </div>
+              <SaveBtn onClick={saveSettings} loading={loading} label="Save Preferences"/>
+            </Section>
+          )}
 
-                {/* Theme */}
-                <div>
-                  <label style={{ fontSize: '13px', fontWeight: 500, color: '#374151', display: 'block', marginBottom: '8px' }}>
-                    🎨 Theme
-                  </label>
-                  <div style={{ display: 'flex', gap: '12px' }}>
-                    {['light', 'dark'].map(t => (
-                      <button key={t} onClick={() => setSettings({ ...settings, theme: t })}
-                        style={{
-                          padding: '8px 20px', borderRadius: '8px', cursor: 'pointer',
-                          border: settings.theme === t ? '2px solid #6366f1' : '2px solid #e2e8f0',
-                          background: settings.theme === t ? '#ede9fe' : '#f8fafc',
-                          color: settings.theme === t ? '#6366f1' : '#64748b',
-                          fontWeight: 600, fontSize: '13px', textTransform: 'capitalize'
-                        }}>
-                        {t === 'light' ? '☀️ Light' : '🌙 Dark'}
-                      </button>
-                    ))}
+          {/* NOTIFICATIONS */}
+          {activeTab === 'notifications' && (
+            <Section title="Notification Settings">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+                {[
+                  { key: 'notifications_enabled', icon: '🔔', label: 'In-app Notifications', desc: 'Receive alerts inside the app' },
+                  { key: 'email_alerts',           icon: '📧', label: 'Email Alerts',         desc: 'Get critical alerts via email' },
+                  { key: 'low_stock_alerts',       icon: '⚠️', label: 'Low Stock Alerts',     desc: 'Alert when products run low' },
+                ].map(({ key, icon, label, desc }) => (
+                  <div key={key} style={s.notifRow}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <span style={{ fontSize: 22 }}>{icon}</span>
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 600, color: '#f1f5f9' }}>{label}</div>
+                        <div style={{ fontSize: 12, color: '#64748b' }}>{desc}</div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setSettings({ ...settings, [key]: !settings[key] })}
+                      style={{ ...s.toggle, background: settings[key] ? '#10b981' : '#475569' }}
+                    >
+                      {settings[key] ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <SaveBtn onClick={saveSettings} loading={loading} label="Save Notifications"/>
+            </Section>
+          )}
+
+          {/* ABOUT */}
+          {activeTab === 'about' && (
+            <Section title="About System">
+              <div style={s.aboutCard}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '20px 24px', borderBottom: '1px solid #334155' }}>
+                  <span style={{ fontSize: 48 }}>⛓️</span>
+                  <div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: '#f1f5f9' }}>Supply Chain Optimization System</div>
+                    <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Version 2.0.0 · Build 2025.04</div>
                   </div>
                 </div>
-
-                {/* Currency */}
-                <div>
-                  <label style={{ fontSize: '13px', fontWeight: 500, color: '#374151', display: 'block', marginBottom: '8px' }}>
-                    💰 Currency
-                  </label>
-                  <select value={settings.currency}
-                    onChange={e => setSettings({ ...settings, currency: e.target.value })}
-                    style={{
-                      padding: '10px 12px', border: '1px solid #e2e8f0',
-                      borderRadius: '8px', fontSize: '14px', outline: 'none',
-                      background: '#fff', width: '200px'
-                    }}>
-                    <option value="NPR">🇳🇵 NPR - Nepali Rupee</option>
-                    <option value="USD">🇺🇸 USD - US Dollar</option>
-                    <option value="INR">🇮🇳 INR - Indian Rupee</option>
-                    <option value="EUR">🇪🇺 EUR - Euro</option>
-                  </select>
-                </div>
-
-                {/* Language */}
-                <div>
-                  <label style={{ fontSize: '13px', fontWeight: 500, color: '#374151', display: 'block', marginBottom: '8px' }}>
-                    🌐 Language
-                  </label>
-                  <select value={settings.language}
-                    onChange={e => setSettings({ ...settings, language: e.target.value })}
-                    style={{
-                      padding: '10px 12px', border: '1px solid #e2e8f0',
-                      borderRadius: '8px', fontSize: '14px', outline: 'none',
-                      background: '#fff', width: '200px'
-                    }}>
-                    <option value="english">🇬🇧 English</option>
-                    <option value="nepali">🇳🇵 Nepali</option>
-                  </select>
-                </div>
-
-                {/* Toggles */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ padding: '8px 24px' }}>
                   {[
-                    { key: 'notifications_enabled', label: '🔔 Enable Notifications', desc: 'Receive in-app notifications' },
-                    { key: 'email_alerts', label: '📧 Email Alerts', desc: 'Get alerts via email' },
-                    { key: 'low_stock_alerts', label: '⚠️ Low Stock Alerts', desc: 'Alert when items need reorder' },
-                  ].map(item => (
-                    <div key={item.key} style={{
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                      padding: '12px 16px', background: '#f8fafc', borderRadius: '10px',
-                      border: '1px solid #e2e8f0'
-                    }}>
-                      <div>
-                        <div style={{ fontWeight: 500, fontSize: '14px', color: '#1e293b' }}>{item.label}</div>
-                        <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '2px' }}>{item.desc}</div>
-                      </div>
-                      <div onClick={() => setSettings({ ...settings, [item.key]: !settings[item.key] })}
-                        style={{
-                          width: '44px', height: '24px', borderRadius: '99px', cursor: 'pointer',
-                          background: settings[item.key] ? '#6366f1' : '#cbd5e1',
-                          position: 'relative', transition: 'background 0.2s'
-                        }}>
-                        <div style={{
-                          position: 'absolute', top: '3px',
-                          left: settings[item.key] ? '22px' : '3px',
-                          width: '18px', height: '18px', borderRadius: '50%',
-                          background: '#fff', transition: 'left 0.2s',
-                          boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
-                        }} />
-                      </div>
+                    ['Student Name',  'Sushmita Adhikari'],
+                    ['Student ID',    '23056375 / Np01cp4s240024'],
+                    ['University',    'London Metropolitan University'],
+                    ['Supervisor',    'Mahotsav Bhattrai'],
+                    ['Tech Stack',   'React.js + Flask + MySQL'],
+                    ['License',       'Educational Project'],
+                    ['Year',          '2025'],
+                  ].map(([l, v]) => (
+                    <div key={l} style={s.aboutRow}>
+                      <span style={{ color: '#64748b', fontSize: 13 }}>{l}</span>
+                      <span style={{ color: '#f1f5f9', fontSize: 13, fontWeight: 600 }}>{v}</span>
                     </div>
                   ))}
                 </div>
-
-                <button onClick={saveSettings} disabled={loading}
-                  style={{
-                    padding: '10px 24px', width: 'fit-content',
-                    background: 'linear-gradient(135deg, #10b981, #059669)',
-                    color: '#fff', border: 'none', borderRadius: '8px',
-                    cursor: 'pointer', fontWeight: 600, fontSize: '14px'
-                  }}>
-                  {loading ? '⏳ Saving...' : '💾 Save Settings'}
-                </button>
               </div>
-            </div>
+            </Section>
           )}
 
-          {/* About Tab */}
-          {activeTab === 'about' && (
-            <div style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '24px' }}>
-              <h2 style={{ fontSize: '18px', fontWeight: 600, color: '#1e293b', marginBottom: '20px' }}>
-                ℹ️ About This System
-              </h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                {[
-                  { label: '📦 System', value: 'Supply Chain Optimization System' },
-                  { label: '🎓 Student', value: 'Sushmita Adhikari' },
-                  { label: '🆔 Student ID', value: '23056375' },
-                  { label: '🏫 University', value: 'London Metropolitan University' },
-                  { label: '💻 Version', value: 'v1.0.0' },
-                  { label: '🛠️ Tech Stack', value: 'React + Flask + MySQL' },
-                  { label: '📅 Year', value: '2025' },
-                ].map(item => (
-                  <div key={item.label} style={{
-                    display: 'flex', gap: '16px', alignItems: 'center',
-                    padding: '12px 16px', background: '#f8fafc',
-                    borderRadius: '8px', border: '1px solid #e2e8f0'
-                  }}>
-                    <span style={{ fontWeight: 500, color: '#374151', minWidth: '160px', fontSize: '14px' }}>
-                      {item.label}
-                    </span>
-                    <span style={{ color: '#6366f1', fontWeight: 600, fontSize: '14px' }}>
-                      {item.value}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-        </div>
+        </main>
       </div>
     </div>
   );
 }
+
+// ── Small reusable components ──────────────────────────────────
+const Section = ({ title, children }) => (
+  <div>
+    <h2 style={{ fontSize: 17, fontWeight: 600, color: '#f1f5f9', margin: '0 0 20px', paddingBottom: 12, borderBottom: '1px solid #334155' }}>
+      {title}
+    </h2>
+    {children}
+  </div>
+);
+
+const Field = ({ label, children, span }) => (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, ...(span ? { gridColumn: 'span 2' } : {}) }}>
+    <label style={{ fontSize: 12, fontWeight: 500, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</label>
+    {children}
+  </div>
+);
+
+const PrefCard = ({ label, children }) => (
+  <div style={{ background: '#0f172a', borderRadius: 10, padding: 16, border: '1px solid #334155' }}>
+    <div style={{ fontSize: 13, fontWeight: 500, color: '#94a3b8', marginBottom: 10 }}>{label}</div>
+    {children}
+  </div>
+);
+
+const ToggleRow = ({ options, value, onChange }) => (
+  <div style={{ display: 'flex', gap: 8 }}>
+    {options.map(({ label, val }) => (
+      <button key={String(val)} onClick={() => onChange(val)} style={{
+        flex: 1, padding: '8px 0', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500,
+        background: value === val ? '#6366f1' : '#1e293b',
+        color:      value === val ? '#fff'    : '#64748b',
+      }}>{label}</button>
+    ))}
+  </div>
+);
+
+const SaveBtn = ({ onClick, loading, label, danger }) => (
+  <button onClick={onClick} disabled={loading} style={{
+    padding: '10px 24px', border: 'none', borderRadius: 10, cursor: 'pointer',
+    fontWeight: 600, fontSize: 14, color: '#fff', marginTop: 8,
+    background: danger ? 'linear-gradient(135deg,#ef4444,#dc2626)' : 'linear-gradient(135deg,#6366f1,#8b5cf6)',
+  }}>
+    {loading ? '⏳ Saving...' : `💾 ${label}`}
+  </button>
+);
+
+// ── Styles ─────────────────────────────────────────────────────
+const s = {
+  page:        { minHeight: '100vh', background: '#0f172a', padding: 24, fontFamily: 'Inter,sans-serif' },
+  pageHeader:  { marginBottom: 24 },
+  pageTitle:   { fontSize: 26, fontWeight: 700, color: '#f1f5f9', margin: '0 0 4px' },
+  pageSubtitle:{ fontSize: 14, color: '#64748b', margin: 0 },
+  layout:      { display: 'flex', gap: 24, alignItems: 'flex-start' },
+
+  sidebar:     { width: 240, flexShrink: 0, background: '#1e293b', borderRadius: 14, border: '1px solid #334155', overflow: 'hidden' },
+  avatarSection:{ textAlign: 'center', padding: '24px 16px 16px', borderBottom: '1px solid #334155' },
+  avatar:      { width: 72, height: 72, borderRadius: '50%', background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, fontWeight: 700, color: '#fff', margin: '0 auto 12px' },
+  avatarName:  { fontSize: 15, fontWeight: 600, color: '#f1f5f9', marginBottom: 6 },
+  roleBadge:   { display: 'inline-block', padding: '3px 12px', borderRadius: 99, fontSize: 11, fontWeight: 600 },
+  avatarEmail: { fontSize: 11, color: '#64748b', marginTop: 6, wordBreak: 'break-all' },
+  tabList:     { padding: '8px 0' },
+  tabBtn:      { display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '11px 20px', border: 'none', cursor: 'pointer', fontSize: 14, textAlign: 'left', transition: 'all 0.15s' },
+
+  panel:       { flex: 1, background: '#1e293b', borderRadius: 14, border: '1px solid #334155', padding: 28 },
+  grid2:       { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 24 },
+  input:       { padding: '10px 12px', background: '#0f172a', border: '1px solid #334155', borderRadius: 8, fontSize: 14, color: '#f1f5f9', outline: 'none', width: '100%', boxSizing: 'border-box' },
+  inputDisabled:{ padding: '10px 12px', background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, fontSize: 14, color: '#475569', outline: 'none', width: '100%', boxSizing: 'border-box' },
+  strengthBar: { padding: '10px 14px', borderRadius: 8, fontSize: 13, fontWeight: 500, textAlign: 'center' },
+
+  prefGrid:    { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(240px,1fr))', gap: 16, marginBottom: 24 },
+  select:      { width: '100%', padding: '10px 12px', background: '#1e293b', border: '1px solid #334155', borderRadius: 8, fontSize: 13, color: '#f1f5f9', outline: 'none' },
+
+  notifRow:    { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', background: '#0f172a', borderRadius: 10, border: '1px solid #334155' },
+  toggle:      { padding: '6px 16px', borderRadius: 99, border: 'none', cursor: 'pointer', color: '#fff', fontWeight: 600, fontSize: 12 },
+
+  aboutCard:   { background: '#0f172a', borderRadius: 12, border: '1px solid #334155', overflow: 'hidden' },
+  aboutRow:    { display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid #1e293b' },
+};

@@ -1,39 +1,48 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 
-# Import all blueprints
-try:
-    from routes.auth          import auth_bp
-    from routes.dashboard     import dashboard_bp
-    from routes.inventory     import inventory_bp
-    from routes.sales         import sales_bp
-    from routes.purchases     import purchases_bp
-    from routes.suppliers     import suppliers_bp
-    from routes.customers     import customers_bp
-    from routes.orders        import orders_bp
-    from routes.shipments     import shipments_bp
-    from routes.payments      import payments_bp
-    from routes.notifications import notifications_bp
-    from routes.invoices      import invoices_bp
-    from routes.finance       import finance_bp
-    from routes.forecast      import forecast_bp
-    from routes.reports       import reports_bp
-    from routes.users         import users_bp
-    from routes.chat          import chat_bp
-    from routes.feedback      import feedback_bp
-    from routes.settings      import settings_bp
-except ImportError as e:
-    print(f"Error importing blueprints: {e}")
-    raise
+from routes.auth import auth_bp
+from routes.dashboard import dashboard_bp
+from routes.inventory import inventory_bp
+from routes.sales import sales_bp
+from routes.purchases import purchases_bp
+from routes.suppliers import suppliers_bp
+from routes.customers import customers_bp
+from routes.orders import orders_bp
+from routes.shipments import shipments_bp
+from routes.payments import payments_bp
+from routes.notifications import notifications_bp
+from routes.invoices import invoices_bp
+from routes.finance import finance_bp
+from routes.forecast import forecast_bp
+from routes.reports import reports_bp
+from routes.users import users_bp
+from routes.chat import chat_bp
+from routes.feedback import feedback_bp
+from routes.settings import settings_bp
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'scm_secret_key_2025'
 app.url_map.strict_slashes = False
 
-# Enable CORS for all /api routes
-CORS(app, resources={r"/api/*": {"origins": "*"}}, supports_credentials=True)
+# ── CORS: allow all origins on all /api/* routes ──
+CORS(app,
+     resources={r"/api/*": {"origins": "*"}},
+     supports_credentials=True,
+     allow_headers=["Content-Type", "Authorization"],
+     methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
 
-# Register all blueprints
+# ── Handle OPTIONS preflight globally BEFORE auth decorators run ──
+@app.before_request
+def handle_options():
+    if request.method == 'OPTIONS':
+        response = jsonify({})
+        response.headers['Access-Control-Allow-Origin']  = '*'
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
+        response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, PATCH, OPTIONS'
+        return response, 200
+
+# ── Register all blueprints ──
 blueprints = [
     (auth_bp,          '/api/auth'),
     (dashboard_bp,     '/api/dashboard'),
@@ -59,35 +68,37 @@ blueprints = [
 for bp, prefix in blueprints:
     app.register_blueprint(bp, url_prefix=prefix)
 
+# ── Root endpoint ──
 @app.route('/')
 def index():
     return {'message': 'SCM API running', 'status': 'ok'}
 
-# ====================== AI ANALYSIS ENDPOINT ======================
-@app.route('/api/finance/ai-analysis', methods=['POST'])
-def ai_analysis():
-    try:
-        data = request.get_json()
-        if not data:
-            return jsonify({"error": "No data provided", "success": False}), 400
-        
-        # Import the analyze function
-        from finance_ai import analyze_finance
-        
-        analysis_result = analyze_finance(data)
-        
-        return jsonify({
-            "analysis": analysis_result,
-            "success": True
-        })
-    
-    except Exception as e:
-        return jsonify({
-            "error": str(e),
-            "success": False
-        }), 500
-# ================================================================
+# ── Health check endpoint ──
+@app.route('/api/health')
+def health():
+    return jsonify({'status': 'healthy', 'message': 'Server is running'})
+
+# ── Error handlers ──
+@app.errorhandler(404)
+def not_found(error):
+    return jsonify({'error': 'Resource not found'}), 404
+
+@app.errorhandler(500)
+def internal_error(error):
+    return jsonify({'error': 'Internal server error'}), 500
 
 if __name__ == '__main__':
     print("🚀 SCM Backend running on http://localhost:5000")
+    print("📋 Available endpoints:")
+    print("   - GET  /api/health")
+    print("   - POST /api/auth/login")
+    print("   - POST /api/auth/register")
+    print("   - GET  /api/dashboard/")
+    print("   - GET  /api/dashboard/admin")
+    print("   - GET  /api/dashboard/supplier")
+    print("   - GET  /api/dashboard/customer")
+    print("   - GET  /api/settings/")
+    print("   - PUT  /api/settings/profile")
+    print("   - PUT  /api/settings/change-password")
+    print("   - PUT  /api/settings/update")
     app.run(debug=True, host='0.0.0.0', port=5000)

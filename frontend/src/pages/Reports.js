@@ -72,6 +72,14 @@ export default function Reports() {
     <div style={s.page}>
       <div style={s.header}>
         <h1 style={s.h1}>📈 Reports & Analytics</h1>
+        <div style={{ display:'flex', gap:8 }}>
+          <button onClick={() => window.open('http://localhost:5000/api/reports/export/csv', '_blank')}
+            style={s.exportBtn('#10b981')}>📄 Export CSV</button>
+          <button onClick={() => window.open('http://localhost:5000/api/reports/export/excel', '_blank')}
+            style={s.exportBtn('#3b82f6')}>📊 Export Excel</button>
+          <button onClick={() => window.open('http://localhost:5000/api/reports/export/pdf', '_blank')}
+            style={s.exportBtn('#8b5cf6')}>📑 Export PDF</button>
+        </div>
       </div>
 
       {/* Summary KPIs */}
@@ -444,6 +452,11 @@ const s = {
   loading:{color:'#64748b',textAlign:'center',paddingTop:80},
   header:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:20},
   h1:{fontSize:22,fontWeight:700,color:'#f1f5f9',margin:0},
+  exportBtn: color => ({
+    padding:'8px 16px', borderRadius:8, border:'none',
+    background:color, color:'#fff', fontSize:12,
+    fontWeight:600, cursor:'pointer',
+  }),
   kpiRow:{display:'grid',gridTemplateColumns:'repeat(6,1fr)',gap:12,marginBottom:24},
   kpiCard:{background:'#1e293b',borderRadius:12,padding:16,border:'1px solid #334155',textAlign:'center'},
   kpiLabel:{fontSize:11,color:'#64748b',marginTop:4},

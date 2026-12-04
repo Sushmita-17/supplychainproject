@@ -35,10 +35,10 @@ def send_payment_notification(payment_id, amount, method, customer_name, user_id
     """Send notification when a payment is made"""
     
     if status == 'success':
-        title = f"💰 Payment Received: ${amount:.2f}"
+        title = f"Payment Received: ${amount:.2f}"
         message = f"Payment of ${amount:.2f} via {method.capitalize()} has been received from {customer_name}"
     else:
-        title = f"⚠️ Payment Failed: ${amount:.2f}"
+        title = f"Payment Failed: ${amount:.2f}"
         message = f"Payment of ${amount:.2f} via {method.capitalize()} from {customer_name} failed. Please try again."
     
     # Send to Admin and Staff
@@ -61,7 +61,7 @@ def send_payment_notification(payment_id, amount, method, customer_name, user_id
 
 def send_payment_status_notification(payment_id, user_id, amount, status):
     """Send notification when payment status changes"""
-    title = f"💰 Payment Status Update"
+    title = f"Payment Status Update"
     
     if status == 'success':
         message = f"Your payment of ${amount:.2f} has been successfully processed."

@@ -1,307 +1,217 @@
-import axios from 'axios';
+import { Download, RefreshCw, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import API from '../utils/api';
 
-const fmt = n => `$${Number(n||0).toLocaleString('en',{maximumFractionDigits:2})}`;
-const fmtK = n => n >= 1000 ? `$${(n/1000).toFixed(1)}K` : fmt(n);
+const formatMoney = (value, compact = true) => new Intl.NumberFormat('en-US', {
+	style: 'currency',
+	currency: 'USD',
+	notation: compact ? 'compact' : 'standard',
+	maximumFractionDigits: compact ? 1 : 2,
+}).format(Number(value) || 0);
+
+const formatCount = value => new Intl.NumberFormat('en-US').format(Number(value) || 0);
+
+function Metric({ label, value, detail, color }) {
+	return (
+		<article style={{ ...s.metric, borderTopColor: color }}>
+			<div style={s.metricLabel}>{label}</div>
+			<div style={s.metricValue}>{value}</div>
+			<div style={s.metricDetail}>{detail}</div>
+		</article>
+	);
+}
 
 export default function Finance() {
-  const [data, setData] = useState(null);
-  const [margins, setMargins] = useState([]);
-  const [period, setPeriod] = useState('monthly');
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [aiResult, setAiResult] = useState(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [selectedModel, setSelectedModel] = useState('gemma3:1b');
+	const [data, setData] = useState(null);
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState('');
+	const [reloadKey, setReloadKey] = useState(0);
+	const [exporting, setExporting] = useState(false);
+	const [analyzing, setAnalyzing] = useState(false);
+	const [analysis, setAnalysis] = useState('');
+	const [aiCommentary, setAiCommentary] = useState('');
+	const [analysisError, setAnalysisError] = useState('');
+	const [analysisModel, setAnalysisModel] = useState('gemma3:1b');
 
-  useEffect(() => {
-    setLoading(true);
-    setAiResult(null);
-    Promise.all([
-      API.get('/finance/summary', { params: { period } }),
-      API.get('/finance/profit-margin'),
-    ]).then(([sumRes, marginRes]) => {
-      setData(sumRes.data);
-      setMargins(marginRes.data || []);
-    }).catch(() => {
-      setData({ revenue_trend:[], totals:{}, top_products:[] });
-      setMargins([]);
-    }).finally(() => setLoading(false));
-  }, [period]);
+	useEffect(() => {
+		let active = true;
+		setLoading(true);
+		setError('');
+		API.get('/finance/summary')
+			.then(response => {
+				if (active) {
+					setData(response.data);
+					setAnalysisModel(response.data.analysis_model || 'gemma3:1b');
+				}
+			})
+			.catch(requestError => {
+				if (active) setError(requestError.response?.data?.error || 'Could not load financial data.');
+			})
+			.finally(() => {
+				if (active) setLoading(false);
+			});
+		return () => { active = false; };
+	}, [reloadKey]);
 
-  const runAI = async () => {
-    setAiLoading(true);
-    setActiveTab('ai');
-    try {
-      const response = await axios.post('http://localhost:5000/api/finance/ai-analysis', {
-        data: data,
-        model: selectedModel
-      });
+	const downloadReport = async () => {
+		setExporting(true);
+		try {
+			const response = await API.get('/finance/export-csv', { responseType: 'blob' });
+			const url = URL.createObjectURL(new Blob([response.data], { type: 'text/csv' }));
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = 'financial_report.csv';
+			link.click();
+			URL.revokeObjectURL(url);
+		} catch (requestError) {
+			setError(requestError.response?.data?.error || 'Could not export the financial report.');
+		} finally {
+			setExporting(false);
+		}
+	};
 
-      // ← use backend health_score so both cards show same number
-      const backendScore  = response.data.health_score || 0;
-      const analysisText  = response.data.analysis || "No analysis received.";
-      const totals        = data?.totals || {};
-      const revenue       = Number(totals.total_revenue || 0);
-      const profit        = Number(totals.total_profit || 0);
-      const cost          = revenue - profit;
-      const margin        = revenue > 0 ? ((profit / revenue) * 100) : 0;
-      const costRatio     = revenue > 0 ? ((cost / revenue) * 100) : 0;
+	const runAnalysis = async () => {
+		setAnalyzing(true);
+		setAnalysis('');
+		setAiCommentary('');
+		setAnalysisError('');
+		try {
+			const response = await API.post('/finance/ai-analysis', {});
+			setAnalysisModel(response.data.model || analysisModel);
+			setAnalysis(response.data.analysis || 'No analysis was returned.');
+			setAiCommentary(response.data.ai_commentary || '');
+		} catch (requestError) {
+			setAnalysisError(requestError.response?.data?.error || 'Finance analysis is unavailable.');
+		} finally {
+			setAnalyzing(false);
+		}
+	};
 
-      setAiResult({
-        score:      backendScore,
-        margin:     margin.toFixed(1),
-        costRatio:  costRatio.toFixed(1),
-        llmInsight: analysisText,
-      });
+	const totals = data?.totals || {};
+	const revenue = Number(totals.total_revenue) || 0;
+	const profit = Number(totals.total_profit) || 0;
+	const margin = revenue > 0 ? (profit / revenue) * 100 : 0;
 
-    } catch (error) {
-      console.error(error);
-      setAiResult({
-        score:      0,
-        margin:     '0.0',
-        costRatio:  '0.0',
-        llmInsight: "Could not connect to AI backend.\nMake sure Python server is running on port 5000.",
-      });
-    } finally {
-      setAiLoading(false);
-    }
-  };
+	return (
+		<div style={s.page}>
+			<header style={s.header}>
+				<div>
+					<h1 style={s.title}>Finance</h1>
+					<p style={s.subtitle}>Revenue, profit, and transaction performance</p>
+				</div>
+				<div style={s.actions}>
+					<button type="button" onClick={() => setReloadKey(value => value + 1)} style={s.secondaryButton} disabled={loading}>
+						<RefreshCw size={16} /> Refresh
+					</button>
+					<button type="button" onClick={downloadReport} style={s.primaryButton} disabled={exporting || loading}>
+						<Download size={16} /> {exporting ? 'Exporting...' : 'Export CSV'}
+					</button>
+				</div>
+			</header>
 
-  const exportCSV = () => {
-    window.open('http://localhost:5000/api/finance/export-csv', '_blank');
-  };
+			{error && <div role="alert" style={s.error}>{error}</div>}
+			{loading && <div style={s.notice}>Loading financial data...</div>}
 
-  if (loading) return (
-    <div style={s.loadingPage}>
-      <div style={s.spinner}/>
-      <div style={{ color:'#64748b', marginTop:16 }}>Loading financial data...</div>
-    </div>
-  );
+			{!loading && data && (
+				<>
+					<section style={s.metrics} aria-label="Financial summary">
+						<Metric label="Total Revenue" value={formatMoney(revenue)} detail="All recorded transactions" color="#2563eb" />
+						<Metric label="Total Profit" value={formatMoney(profit)} detail={`${margin.toFixed(1)}% profit margin`} color="#059669" />
+						<Metric label="Transactions" value={formatCount(totals.total_transactions)} detail="Recorded transactions" color="#d97706" />
+						<Metric label="Average Order Value" value={formatMoney(totals.avg_order_value, false)} detail="Average transaction value" color="#0891b2" />
+					</section>
 
-  const trend       = (data?.revenue_trend || []).slice().reverse();
-  const totals      = data?.totals || {};
-  const topProducts = data?.top_products || [];
-  const totalRev    = Number(totals.total_revenue || 0);
-  const totalProfit = Number(totals.total_profit || 0);
-  const totalCost   = totalRev - totalProfit;
-  const margin      = totalRev > 0 ? ((totalProfit/totalRev)*100) : 0;
-  const transactions = Number(totals.total_transactions || 0);
-  const avgOrder    = Number(totals.avg_order_value || 0);
+					<section style={s.charts}>
+						<article style={s.panel}>
+							<h2 style={s.panelTitle}>Revenue and Profit by Season</h2>
+							{data.revenue_trend?.length ? (
+								<div style={s.chart}>
+									<ResponsiveContainer width="100%" height="100%">
+										<BarChart data={data.revenue_trend} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
+											<CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" />
+											<XAxis dataKey="period" tick={{ fill: '#64748b', fontSize: 12 }} />
+											<YAxis tickFormatter={value => formatMoney(value)} tick={{ fill: '#64748b', fontSize: 11 }} width={76} />
+											<Tooltip formatter={value => formatMoney(value, false)} />
+											<Legend />
+											<Bar dataKey="revenue" name="Revenue" fill="#2563eb" radius={[4, 4, 0, 0]} />
+											<Bar dataKey="profit" name="Profit" fill="#10b981" radius={[4, 4, 0, 0]} />
+										</BarChart>
+									</ResponsiveContainer>
+								</div>
+							) : <div style={s.empty}>No seasonal data available.</div>}
+						</article>
 
-  const scoreColor = (aiResult?.score||0) >= 70 ? '#10b981' : (aiResult?.score||0) >= 50 ? '#f59e0b' : '#ef4444';
+						<article style={s.panel}>
+							<h2 style={s.panelTitle}>Revenue by Category</h2>
+							{data.top_products?.length ? (
+								<div style={s.chart}>
+									<ResponsiveContainer width="100%" height="100%">
+										<BarChart data={data.top_products} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
+											<CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" />
+											<XAxis type="number" tickFormatter={value => formatMoney(value)} tick={{ fill: '#64748b', fontSize: 11 }} />
+											<YAxis type="category" dataKey="name" width={64} tick={{ fill: '#64748b', fontSize: 12 }} />
+											<Tooltip formatter={value => formatMoney(value, false)} />
+											<Bar dataKey="revenue" name="Revenue" fill="#0891b2" radius={[0, 4, 4, 0]} />
+										</BarChart>
+									</ResponsiveContainer>
+								</div>
+							) : <div style={s.empty}>No category data available.</div>}
+						</article>
+					</section>
 
-  return (
-    <div style={s.page}>
-
-      {/* Header */}
-      <div style={s.topHeader}>
-        <div>
-          <h1 style={s.h1}>💰 Financial Dashboard</h1>
-          <p style={s.sub}>Real-time financial performance & AI analysis</p>
-        </div>
-        <div style={s.headerRight}>
-          <div style={s.periodTabs}>
-            {['daily','monthly','yearly'].map(p => (
-              <button key={p} onClick={() => setPeriod(p)}
-                style={{ ...s.periodBtn, ...(period===p ? s.periodActive : {}) }}>
-                {p[0].toUpperCase()+p.slice(1)}
-              </button>
-            ))}
-          </div>
-          <button onClick={exportCSV} style={s.exportBtn}>
-            📥 Export CSV
-          </button>
-          <button onClick={runAI} disabled={aiLoading} style={s.aiBtn}>
-            {aiLoading ? '🤖 Analyzing...' : '🤖 AI Analysis'}
-          </button>
-        </div>
-      </div>
-
-      {/* Balance Cards */}
-      <div style={s.balanceRow}>
-        {[
-          { label:'Total Revenue',    val:fmt(totalRev),    change:'+12.5%',                                              color:'#10b981', icon:'💵', bg:'linear-gradient(135deg,#064e3b,#065f46)' },
-          { label:'Total Profit',     val:fmt(totalProfit), change:`${margin.toFixed(1)}% margin`,                        color:'#3b82f6', icon:'📈', bg:'linear-gradient(135deg,#1e3a5f,#1e40af)' },
-          { label:'Total Cost',       val:fmt(totalCost),   change:`${totalRev>0?((totalCost/totalRev)*100).toFixed(1):0}% of revenue`, color:'#ef4444', icon:'💸', bg:'linear-gradient(135deg,#450a0a,#7f1d1d)' },
-          { label:'Avg Order Value',  val:fmt(avgOrder),    change:`${transactions} transactions`,                         color:'#f59e0b', icon:'🧾', bg:'linear-gradient(135deg,#451a03,#78350f)' },
-        ].map(card => (
-          <div key={card.label} style={{ ...s.balanceCard, background:card.bg }}>
-            <div style={s.balanceTop}>
-              <span style={s.balanceIcon}>{card.icon}</span>
-              <span style={{ ...s.balanceChange, color:card.color }}>{card.change}</span>
-            </div>
-            <div style={{ ...s.balanceVal, color:card.color }}>{card.val}</div>
-            <div style={s.balanceLabel}>{card.label}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Profit Meters */}
-      <div style={s.meterRow}>
-        <div style={s.meterCard}>
-          <div style={s.meterLabel}>Profit Margin</div>
-          <div style={s.meterBar}>
-            <div style={{ ...s.meterFill, width:`${Math.min(margin,100)}%`, background: margin>=20?'#10b981':margin>=10?'#f59e0b':'#ef4444' }}/>
-          </div>
-          <div style={{ display:'flex', justifyContent:'space-between', fontSize:11, color:'#64748b', marginTop:4 }}>
-            <span>0%</span>
-            <span style={{ color: margin>=20?'#10b981':margin>=10?'#f59e0b':'#ef4444', fontWeight:700 }}>{margin.toFixed(1)}%</span>
-            <span>100%</span>
-          </div>
-        </div>
-        <div style={s.meterCard}>
-          <div style={s.meterLabel}>Cost Ratio</div>
-          <div style={s.meterBar}>
-            <div style={{ ...s.meterFill, width:`${Math.min(totalRev>0?(totalCost/totalRev)*100:0,100)}%`, background:'#ef4444' }}/>
-          </div>
-          <div style={{ display:'flex', justifyContent:'space-between', fontSize:11, color:'#64748b', marginTop:4 }}>
-            <span>0%</span>
-            <span style={{ color:'#ef4444', fontWeight:700 }}>{totalRev>0?((totalCost/totalRev)*100).toFixed(1):0}%</span>
-            <span>100%</span>
-          </div>
-        </div>
-        <div style={s.meterCard}>
-          <div style={s.meterLabel}>Revenue vs Target</div>
-          <div style={s.meterBar}>
-            <div style={{ ...s.meterFill, width:`${Math.min((totalRev/100000)*100,100)}%`, background:'#3b82f6' }}/>
-          </div>
-          <div style={{ display:'flex', justifyContent:'space-between', fontSize:11, color:'#64748b', marginTop:4 }}>
-            <span>$0</span>
-            <span style={{ color:'#3b82f6', fontWeight:700 }}>{fmtK(totalRev)}</span>
-            <span>$100K</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div style={s.tabs}>
-        {[
-          ['dashboard', '📊 Overview'],
-          ['cashflow',  '💹 Cash Flow'],
-          ['products',  '🏆 Products'],
-          ['ledger',    '🧾 Ledger'],
-          ['ai',        '🤖 AI Analysis'],
-        ].map(([id, label]) => (
-          <button key={id} onClick={() => setActiveTab(id)}
-            style={{ ...s.tab, ...(activeTab===id ? s.tabActive : {}) }}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* AI TAB */}
-      {activeTab === 'ai' && (
-        <div>
-          <div style={{ marginBottom:24, display:'flex', alignItems:'center', gap:12 }}>
-            <label style={{ color:'#94a3b8', fontSize:14, fontWeight:500 }}>AI Model:</label>
-            <select value={selectedModel} onChange={e => setSelectedModel(e.target.value)} style={s.select}>
-              <option value="gemma3:1b">gemma3:1b (Fast & Light)</option>
-              <option value="phi4-mini">phi4-mini (Better Quality)</option>
-            </select>
-          </div>
-
-          {aiLoading && (
-            <div style={s.aiLoadingBox}>
-              <div style={s.spinner}/>
-              <div style={{ color:'#94a3b8', marginTop:16, fontSize:14 }}>🤖 AI is analyzing your financial data...</div>
-            </div>
-          )}
-
-          {!aiLoading && !aiResult && (
-            <div style={s.aiPrompt}>
-              <div style={{ fontSize:64 }}>🤖</div>
-              <h3 style={{ color:'#f1f5f9', margin:'12px 0 8px' }}>AI Financial Analysis</h3>
-              <p style={{ color:'#64748b', maxWidth:400, textAlign:'center', lineHeight:1.6 }}>
-                Get smart insights about your profit margins, revenue trends, cost ratios, and personalized recommendations.
-              </p>
-              <button onClick={runAI} style={{ ...s.aiBtn, marginTop:20, padding:'12px 28px' }}>
-                🤖 Run AI Financial Analysis
-              </button>
-            </div>
-          )}
-
-          {!aiLoading && aiResult && (
-            <div>
-              {/* Score Card — uses backend score */}
-              <div style={s.scoreCard}>
-                <div style={s.scoreLeft}>
-                  <div style={{ fontSize:13, color:'#94a3b8', marginBottom:8 }}>Financial Health Score</div>
-                  <div style={{ fontSize:48, fontWeight:800, color:scoreColor }}>{aiResult.score}</div>
-                  <div style={{ fontSize:12, color:'#64748b' }}>out of 100</div>
-                </div>
-                <div style={s.scoreRight}>
-                  <div style={s.scoreMetric}>
-                    <span style={{ color:'#64748b', fontSize:12 }}>Profit Margin</span>
-                    <span style={{ color: parseFloat(aiResult.margin)>=20?'#10b981':'#f59e0b', fontWeight:700 }}>{aiResult.margin}%</span>
-                  </div>
-                  <div style={s.scoreMetric}>
-                    <span style={{ color:'#64748b', fontSize:12 }}>Cost Ratio</span>
-                    <span style={{ color: parseFloat(aiResult.costRatio)>80?'#ef4444':'#f59e0b', fontWeight:700 }}>{aiResult.costRatio}%</span>
-                  </div>
-                  <div style={s.scoreMetric}>
-                    <span style={{ color:'#64748b', fontSize:12 }}>Transactions</span>
-                    <span style={{ color:'#3b82f6', fontWeight:700 }}>{transactions}</span>
-                  </div>
-                </div>
-                <button onClick={runAI} style={s.rerunBtn}>🔄 Re-run</button>
-              </div>
-
-              {/* Ollama Analysis — references same score */}
-              {aiResult.llmInsight && (
-                <div style={s.chartCard}>
-                  <h3 style={s.sectionTitle}>🤖 Deep AI Analysis ({selectedModel})</h3>
-                  <div style={s.analysisBox}>
-                    {aiResult.llmInsight}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
+					<section style={s.analysisPanel}>
+						<div style={s.analysisHeader}>
+							<div>
+								<h2 style={s.panelTitle}>Verified Financial Analysis</h2>
+								<p style={s.analysisHint}>Calculated from transaction records. Gemma 3 1B provides separate supplemental commentary.</p>
+							</div>
+							<button type="button" onClick={runAnalysis} style={s.secondaryButton} disabled={analyzing}>
+								<Sparkles size={16} /> {analyzing ? 'Analyzing...' : 'Run Analysis'}
+							</button>
+						</div>
+						{analysisError && <p role="alert" style={s.error}>{analysisError}</p>}
+						{analysis && <div style={s.analysisText}>{analysis}</div>}
+						{aiCommentary && (
+							<details style={s.commentary}>
+								<summary>Supplemental Ollama commentary · {analysisModel}</summary>
+								<p style={s.commentaryNote}>Model-generated suggestions are not verified financial calculations.</p>
+								<div style={s.analysisText}>{aiCommentary}</div>
+							</details>
+						)}
+					</section>
+				</>
+			)}
+		</div>
+	);
 }
 
 const s = {
-  page:         { fontFamily:'Inter,sans-serif' },
-  loadingPage:  { display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', minHeight:400 },
-  spinner:      { width:40, height:40, border:'3px solid #334155', borderTopColor:'#3b82f6', borderRadius:'50%', animation:'spin 0.8s linear infinite' },
-  topHeader:    { display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:24 },
-  h1:           { fontSize:22, fontWeight:700, color:'#f1f5f9', margin:'0 0 4px' },
-  sub:          { fontSize:13, color:'#64748b', margin:0 },
-  headerRight:  { display:'flex', alignItems:'center', gap:10 },
-  periodTabs:   { display:'flex', gap:4, background:'#1e293b', borderRadius:10, padding:4, border:'1px solid #334155' },
-  periodBtn:    { padding:'6px 14px', borderRadius:8, border:'none', background:'transparent', color:'#64748b', fontSize:12, cursor:'pointer' },
-  periodActive: { background:'#334155', color:'#f1f5f9', fontWeight:600 },
-  exportBtn:    { padding:'9px 18px', borderRadius:10, border:'none', background:'linear-gradient(135deg,#10b981,#065f46)', color:'#fff', fontSize:13, fontWeight:600, cursor:'pointer' },
-  aiBtn:        { padding:'9px 18px', borderRadius:10, border:'none', background:'linear-gradient(135deg,#7c3aed,#3b82f6)', color:'#fff', fontSize:13, fontWeight:600, cursor:'pointer', boxShadow:'0 0 20px rgba(124,58,237,0.3)' },
-  select:       { padding:'10px 14px', background:'#1e293b', color:'#f1f5f9', border:'1px solid #334155', borderRadius:8, fontSize:14 },
-  balanceRow:   { display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:14, marginBottom:20 },
-  balanceCard:  { borderRadius:14, padding:20, border:'1px solid rgba(255,255,255,0.08)' },
-  balanceTop:   { display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12 },
-  balanceIcon:  { fontSize:24 },
-  balanceChange:{ fontSize:12, fontWeight:600 },
-  balanceVal:   { fontSize:22, fontWeight:800, marginBottom:4 },
-  balanceLabel: { fontSize:12, color:'rgba(255,255,255,0.5)' },
-  meterRow:     { display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:14, marginBottom:20 },
-  meterCard:    { background:'#1e293b', borderRadius:12, padding:16, border:'1px solid #334155' },
-  meterLabel:   { fontSize:12, color:'#94a3b8', marginBottom:8, fontWeight:500 },
-  meterBar:     { background:'#334155', borderRadius:10, height:8, overflow:'hidden' },
-  meterFill:    { height:'100%', borderRadius:10, transition:'width 0.5s' },
-  tabs:         { display:'flex', gap:4, marginBottom:20, borderBottom:'1px solid #334155' },
-  tab:          { padding:'10px 18px', borderRadius:'8px 8px 0 0', border:'1px solid transparent', background:'transparent', color:'#64748b', fontSize:13, cursor:'pointer', position:'relative', bottom:-1 },
-  tabActive:    { background:'#1e293b', border:'1px solid #334155', borderBottomColor:'#1e293b', color:'#f1f5f9', fontWeight:600 },
-  chartCard:    { background:'#1e293b', borderRadius:12, padding:20, border:'1px solid #334155', marginBottom:20 },
-  aiLoadingBox: { textAlign:'center', padding:'60px 20px' },
-  aiPrompt:     { textAlign:'center', padding:'60px 20px', display:'flex', flexDirection:'column', alignItems:'center' },
-  scoreCard:    { background:'#1e293b', borderRadius:14, border:'1px solid #334155', padding:24, display:'flex', alignItems:'center', gap:24, marginBottom:20, position:'relative' },
-  scoreLeft:    { textAlign:'center', minWidth:120 },
-  scoreRight:   { flex:1, display:'flex', flexDirection:'column', gap:10 },
-  scoreMetric:  { display:'flex', justifyContent:'space-between', padding:'8px 12px', background:'#0f172a', borderRadius:8 },
-  rerunBtn:     { position:'absolute', top:16, right:16, padding:'6px 14px', borderRadius:8, border:'1px solid #334155', background:'transparent', color:'#94a3b8', cursor:'pointer', fontSize:12 },
-  sectionTitle: { fontSize:16, fontWeight:700, color:'#f1f5f9', margin:'0 0 12px' },
-  analysisBox:  { background:'#0f172a', padding:20, borderRadius:12, lineHeight:1.7, color:'#cbd5e1', whiteSpace:'pre-wrap', fontSize:14.5 },
+	page: { padding: 28, background: '#f8fafc', minHeight: '100vh', fontFamily: "'Inter', -apple-system, sans-serif" },
+	header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 24 },
+	title: { margin: 0, color: '#0f172a', fontSize: 24, fontWeight: 700 },
+	subtitle: { margin: '5px 0 0', color: '#64748b', fontSize: 14 },
+	actions: { display: 'flex', gap: 8, flexWrap: 'wrap' },
+	primaryButton: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 40, padding: '0 14px', color: '#fff', background: '#2563eb', border: 0, borderRadius: 6, fontSize: 13, fontWeight: 700, cursor: 'pointer' },
+	secondaryButton: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 40, padding: '0 14px', color: '#334155', background: '#fff', border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer' },
+	metrics: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 18 },
+	metric: { background: '#fff', border: '1px solid #e2e8f0', borderTop: '3px solid', borderRadius: 8, padding: 18, minWidth: 0 },
+	metricLabel: { color: '#64748b', fontSize: 13, fontWeight: 600 },
+	metricValue: { color: '#0f172a', fontSize: 25, fontWeight: 800, marginTop: 9, overflowWrap: 'anywhere' },
+	metricDetail: { color: '#64748b', fontSize: 12, marginTop: 5 },
+	charts: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 14, marginBottom: 18 },
+	panel: { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: 18, minWidth: 0 },
+	panelTitle: { margin: 0, color: '#0f172a', fontSize: 15, fontWeight: 700 },
+	chart: { height: 300, width: '100%', minWidth: 0, marginTop: 16 },
+	empty: { display: 'grid', placeItems: 'center', height: 260, color: '#64748b', fontSize: 13 },
+	notice: { padding: 24, color: '#64748b', textAlign: 'center' },
+	error: { padding: '12px 14px', color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 6, fontSize: 13 },
+	analysisPanel: { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: 18 },
+	analysisHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap' },
+	analysisHint: { margin: '5px 0 0', color: '#64748b', fontSize: 13 },
+	analysisText: { marginTop: 16, paddingTop: 16, borderTop: '1px solid #e2e8f0', color: '#334155', fontSize: 14, lineHeight: 1.65, whiteSpace: 'pre-wrap' },
+	commentary: { marginTop: 16, paddingTop: 12, borderTop: '1px solid #e2e8f0', color: '#475569', fontSize: 13 },
+	commentaryNote: { margin: '10px 0 0', color: '#64748b', fontSize: 12 },
 };
+
+

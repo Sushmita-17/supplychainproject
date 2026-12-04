@@ -55,13 +55,13 @@ export default function ForgotPassword() {
   return (
     <div style={s.page}>
       <div style={s.card}>
-        <div style={s.logo}>🔑</div>
+        <div style={s.logo}>key</div>
         <h1 style={s.title}>Forgot Password</h1>
 
         <div style={s.steps}>
           {['Email', 'OTP', 'New Password'].map((lbl, i) => (
             <div key={i} style={{ ...s.step, ...(step === i+1 ? s.stepActive : step > i+1 ? s.stepDone : {}) }}>
-              {step > i+1 ? '✓' : i+1}
+              {step > i+1 ? 'check' : i+1}
               <span style={s.stepLabel}>{lbl}</span>
             </div>
           ))}
@@ -144,3 +144,4 @@ const s = {
   resendBtn: { padding:'8px', borderRadius:8, border:'1px solid #334155', background:'transparent', color:'#64748b', fontSize:13, cursor:'pointer' },
   link:      { fontSize:13, color:'#64748b', marginTop:20 },
 };
+

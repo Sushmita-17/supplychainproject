@@ -30,7 +30,7 @@ function KhaltiUI({ amount, onPay, onClose }) {
           <div style={pw.payAmtUsd}>(${parseFloat(amount||0).toFixed(2)})</div>
         </div>
         <div style={pw.kField}>
-          <label style={pw.kLabel}>📱 Khalti Registered Mobile</label>
+          <label style={pw.kLabel}>Khalti Registered Mobile</label>
           <div style={pw.kPhoneRow}>
             <span style={pw.kPrefix}>+977</span>
             <input style={pw.kInput} placeholder="98XXXXXXXX" maxLength={10}
@@ -38,13 +38,13 @@ function KhaltiUI({ amount, onPay, onClose }) {
           </div>
         </div>
         <div style={pw.kField}>
-          <label style={pw.kLabel}>🔒 Khalti MPIN</label>
+          <label style={pw.kLabel}>Khalti MPIN</label>
           <input style={pw.kInput} type="password" placeholder="Enter 4-digit MPIN" maxLength={4}
             value={pin} onChange={e => setPin(e.target.value)}/>
         </div>
         <div style={pw.kInfo}>
-          <div>🔒 256-bit SSL Secured</div>
-          <div>✅ Instant Confirmation</div>
+          <div>256-bit SSL Secured</div>
+          <div>Instant Confirmation</div>
         </div>
         <button onClick={() => onPay('khalti', { phone, pin })}
           style={pw.khaltiPayBtn}>
@@ -97,24 +97,24 @@ function EsewaUI({ amount, onPay, onClose }) {
           </div>
         </div>
         <div style={pw.eField}>
-          <label style={pw.eLabel}>📱 eSewa ID (Phone/Email)</label>
+          <label style={pw.eLabel}>📱 📱 📱 📱 eSewa ID (Phone/Email)</label>
           <input style={pw.eInput} placeholder="9806800001"
             value={id} onChange={e => setId(e.target.value)}/>
         </div>
         <div style={pw.eField}>
-          <label style={pw.eLabel}>🔒 Password</label>
+          <label style={pw.eLabel}>Password</label>
           <input style={pw.eInput} type="password" placeholder="Nepal@123"
             value={pwd} onChange={e => setPwd(e.target.value)}/>
         </div>
         <div style={pw.eField}>
-          <label style={pw.eLabel}>🔑 Token</label>
+          <label style={pw.eLabel}>Token</label>
           <input style={pw.eInput} placeholder="123456" maxLength={6}
             value={token} onChange={e => setToken(e.target.value)}/>
         </div>
         <div style={pw.esewaSecure}>
-          <span>🔒 256-bit SSL</span>
-          <span>🇳🇵 NRB Approved</span>
-          <span>✅ Instant</span>
+          <span>256-bit SSL</span>
+          <span>NRB Approved</span>
+          <span>Instant</span>
         </div>
         <button onClick={() => onPay('esewa', { id, pwd, token })}
           style={pw.esewaPayBtn}>
@@ -131,7 +131,7 @@ function CashUI({ amount, onPay, onClose }) {
     <div style={pw.cashWrap}>
       <div style={pw.cashHeader}>
         <button onClick={onClose} style={pw.closeX}>✕</button>
-        <div style={pw.cashIcon}>💵</div>
+        <div style={pw.cashIcon}>$</div>
         <div style={pw.cashTitle}>Cash Payment</div>
         <div style={pw.cashSub}>Manual transaction</div>
       </div>
@@ -141,10 +141,10 @@ function CashUI({ amount, onPay, onClose }) {
           <div style={pw.cashAmtVal}>${parseFloat(amount||0).toFixed(2)}</div>
         </div>
         <div style={pw.cashNote}>
-          📋 This will record a cash payment and mark the transaction as paid immediately.
+          This will record a cash payment and mark the transaction as paid immediately.
         </div>
         <button onClick={() => onPay('cash', {})} style={pw.cashPayBtn}>
-          ✅ Confirm Cash Receipt
+          Confirm Cash Receipt
         </button>
       </div>
     </div>
@@ -166,7 +166,7 @@ function PaymentModal({ sale, onClose, onDone }) {
           sale_id: sale.id,
           customer_name: sale.customer_name,
         });
-        toast.success('✅ Cash payment recorded!');
+        toast.success('Cash payment recorded!');
         onDone();
       } else if (m === 'khalti') {
         const res = await API.post('/payments/khalti/initiate', {
@@ -228,7 +228,7 @@ function PaymentModal({ sale, onClose, onDone }) {
     <div style={pw.overlay} onClick={e => e.target===e.currentTarget && onClose()}>
       <div style={pw.selectModal}>
         <div style={pw.selectHeader}>
-          <h3 style={pw.selectTitle}>💳 Select Payment Method</h3>
+          <h3 style={pw.selectTitle}>Select Payment Method</h3>
           <button onClick={onClose} style={pw.closeX}>✕</button>
         </div>
         <div style={pw.selectAmt}>
@@ -237,9 +237,9 @@ function PaymentModal({ sale, onClose, onDone }) {
         </div>
         <div style={pw.methodGrid}>
           {[
-            { key:'cash',   bg:'linear-gradient(135deg,#064e3b,#065f46)', icon:'💵', label:'Cash',   sub:'Instant · No redirect',  badge:'INSTANT'  },
-            { key:'khalti', bg:'linear-gradient(135deg,#3b1a7a,#5C2D91)', icon:'🟣', label:'Khalti', sub:'Nepal Digital Wallet',    badge:'POPULAR'  },
-            { key:'esewa',  bg:'linear-gradient(135deg,#1a3a12,#2d5a1b)', icon:'🟢', label:'eSewa',  sub:"Nepal's #1 Payment",      badge:'TRUSTED'  },
+            { key:'cash',   bg:'linear-gradient(135deg,#064e3b,#065f46)', icon:'$', label:'Cash',   sub:'Instant · No redirect',  badge:'INSTANT'  },
+            { key:'khalti', bg:'linear-gradient(135deg,#3b1a7a,#5C2D91)', icon:'K', label:'Khalti', sub:'Nepal Digital Wallet',    badge:'POPULAR'  },
+            { key:'esewa',  bg:'linear-gradient(135deg,#1a3a12,#2d5a1b)', icon:'e', label:'eSewa',  sub:"Nepal's #1 Payment",      badge:'TRUSTED'  },
           ].map(m => (
             <div key={m.key} onClick={() => setMethod(m.key)} style={{ ...pw.methodTile, background:m.bg }}>
               <div style={pw.tileBadge}>{m.badge}</div>
@@ -269,7 +269,7 @@ function InvoiceModal({ sale, onClose }) {
             <div style={inv.invNum}>#{String(sale.id).padStart(6,'0')}</div>
             <div style={inv.invDate}>{new Date(sale.sale_date).toLocaleDateString()}</div>
             <div style={{ ...inv.paidBadge, background: sale.payment_status==='paid'?'#dcfce7':'#fef9c3', color: sale.payment_status==='paid'?'#166534':'#854d0e' }}>
-              {sale.payment_status==='paid' ? '✅ PAID' : '⏳ PENDING'}
+              {sale.payment_status==='paid' ? 'PAID' : 'PENDING'}
             </div>
           </div>
         </div>
@@ -282,7 +282,7 @@ function InvoiceModal({ sale, onClose }) {
           <div style={{ textAlign:'right' }}>
             <div style={inv.metaLabel}>PAYMENT METHOD</div>
             <div style={inv.metaVal}>
-              {sale.payment_method==='khalti'?'🟣 Khalti':sale.payment_method==='esewa'?'🟢 eSewa':'💵 Cash'}
+              {sale.payment_method==='khalti'?'Khalti':sale.payment_method==='esewa'?'eSewa':'Cash'}
             </div>
           </div>
         </div>
@@ -323,11 +323,11 @@ function InvoiceModal({ sale, onClose }) {
         </div>
         <div style={inv.footer}>
           <div style={inv.txn}>Sale ID: #{sale.id}</div>
-          <div style={inv.thanks}>Thank you for your business! 🙏</div>
+          <div style={inv.thanks}>Thank you for your business! </div>
         </div>
         <div style={inv.actions}>
-          <button onClick={() => window.print()} style={inv.printBtn}>🖨️ Print</button>
-          <button onClick={onClose} style={inv.closeBtn}>✕ Close</button>
+          <button onClick={() => window.print()} style={s.printBtn}>Print</button>
+          <button onClick={onClose} style={inv.closeBtn}> Close</button>
         </div>
       </div>
     </div>
@@ -425,18 +425,18 @@ export default function Sales() {
                       background: sale.payment_status==='paid'?'rgba(16,185,129,0.15)':'rgba(245,158,11,0.15)',
                       color:      sale.payment_status==='paid'?'#10b981':'#f59e0b'
                     }}>
-                      {sale.payment_status==='paid'?'✅ Paid':'⏳ Pending'}
+                      {sale.payment_status==='paid'?'Paid':'Pending'}
                     </span>
                   </td>
                   <td style={{ ...s.td, color:'#64748b' }}>{new Date(sale.sale_date).toLocaleDateString()}</td>
                   <td style={s.td}>
                     {sale.payment_status !== 'paid'
-                      ? <button onClick={() => setPayFor(sale)} style={s.payBtn}>💳 Pay</button>
-                      : <span style={{ color:'#10b981', fontSize:12 }}>✅ Paid</span>
+                      ? <button onClick={() => setPayFor(sale)} style={s.payBtn}>Pay</button>
+                      : <span style={{ color:'#10b981', fontSize:12 }}>Paid</span>
                     }
                   </td>
                   <td style={s.td}>
-                    <button onClick={() => setInvoiceFor(sale)} style={s.invBtn}>🧾 Invoice</button>
+                    <button onClick={() => setInvoiceFor(sale)} style={s.invBtn}>Invoice</button>
                   </td>
                 </tr>
               ))}
@@ -481,11 +481,11 @@ export default function Sales() {
                 <label style={s.label}>Payment Method</label>
                 <select style={s.input} value={form.payment_method}
                   onChange={e => setForm({...form, payment_method:e.target.value})}>
-                  <option value="cash">💵 Cash</option>
-                  <option value="khalti">🟣 Khalti</option>
-                  <option value="esewa">🟢 eSewa</option>
-                  <option value="card">💳 Card</option>
-                  <option value="transfer">🏦 Bank Transfer</option>
+                  <option value="cash">Cash</option>
+                  <option value="khalti">Khalti</option>
+                  <option value="esewa">eSewa</option>
+                  <option value="card">Card</option>
+                  <option value="transfer">Bank Transfer</option>
                 </select>
               </div>
               <div style={s.mfoot}>

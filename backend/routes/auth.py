@@ -22,8 +22,8 @@ def register():
         return jsonify({'error': 'Username or email already exists'}), 409
     hashed = generate_password_hash(d['password'])
     uid = query(
-        "INSERT INTO users (username, email, password_hash, role, full_name) VALUES (%s,%s,%s,%s,%s)",
-        (d['username'], d['email'], hashed, d.get('role', 'staff'), d.get('full_name', '')),
+        "INSERT INTO users (username, email, password_hash, role, full_name, customer_type, company_name) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+        (d['username'], d['email'], hashed, d.get('role', 'staff'), d.get('full_name', ''), d.get('customer_type'), d.get('company_name')),
         commit=True
     )
     return jsonify({'message': 'Account created successfully', 'id': uid}), 201
@@ -40,15 +40,15 @@ def login():
         return jsonify({'error': 'Invalid username or password'}), 401
     token = create_token(user)
     user.pop('password_hash', None)
-    redirect_map = {'admin': '/dashboard', 'staff': '/dashboard', 'supplier': '/shipments', 'customer': '/orders'}
-    return jsonify({'token': token, 'user': user, 'redirect': redirect_map.get(user['role'], '/dashboard')})
+    redirect_map = {'admin': '/dashboard', 'staff': '/dashboard', 'supplier': '/shipments', 'customer': '/'}
+    return jsonify({'token': token, 'user': user, 'redirect': redirect_map.get(user['role'], '/')})
 
 
 @auth_bp.route('/me', methods=['GET'])
 @token_required
 def me(current_user):
     user = query(
-        "SELECT id, username, email, role, full_name FROM users WHERE id=%s",
+        "SELECT id, username, email, role, full_name, customer_type, company_name FROM users WHERE id=%s",
         (current_user['id'],), fetchone=True
     )
     return jsonify(user)
@@ -110,4 +110,4 @@ def reset_password():
         "UPDATE users SET password_hash=%s, reset_token=NULL, reset_token_expiry=NULL, reset_otp=NULL, reset_otp_expiry=NULL WHERE id=%s",
         (generate_password_hash(new_password), user['id']), commit=True
     )
-    return jsonify({'message': '✅ Password reset successfully! You can now login.'})
+    return jsonify({'message': 'Password reset successfully! You can now login.'})

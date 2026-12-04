@@ -1,10 +1,11 @@
 /* Navbar base */
 .navbar {
-  background: linear-gradient(135deg, #0f172a, #1e293b);
+  background: #ffffff;
   padding: 12px 20px;
   position: relative;
   z-index: 1000;
   overflow: visible;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 /* Container */
@@ -36,7 +37,7 @@
 }
 
 .logo-text {
-  background: linear-gradient(135deg, #60a5fa, #a78bfa);
+  background: linear-gradient(135deg, #2563eb, #4f46e5);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -54,7 +55,7 @@
 }
 
 .nav-link {
-  color: #cbd5e1;
+  color: #475569;
   text-decoration: none;
   display: flex;
   align-items: center;
@@ -68,8 +69,8 @@
 }
 
 .nav-link:hover {
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.1);
+  color: #2563eb;
+  background: rgba(37, 99, 235, 0.08);
 }
 
 .nav-icon {
@@ -88,9 +89,9 @@
 
 /* Notification */
 .notification-btn {
-  background: rgba(255, 255, 255, 0.1);
+  background: #f1f5f9;
   border: none;
-  color: white;
+  color: #475569;
   position: relative;
   cursor: pointer;
   font-size: 18px;
@@ -105,7 +106,7 @@
 }
 
 .notification-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: #e2e8f0;
 }
 
 .notification-icon {
@@ -137,18 +138,19 @@
   align-items: center;
   gap: 10px;
   cursor: pointer;
-  color: white;
+  color: #0f172a;
   padding: 6px 12px;
   border-radius: 40px;
   transition: background 0.15s;
   position: relative;
   z-index: 1003;
   user-select: none;
-  background: rgba(255, 255, 255, 0.05);
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
 }
 
 .user-profile:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: #f1f5f9;
 }
 
 /* avatar */
@@ -178,7 +180,7 @@
 .user-name {
   font-size: 14px;
   font-weight: 600;
-  color: white;
+  color: #0f172a;
   line-height: 1.2;
 }
 
@@ -318,7 +320,7 @@
   display: none;
   background: transparent;
   border: none;
-  color: white;
+  color: #475569;
   font-size: 24px;
   cursor: pointer;
   padding: 8px;
@@ -326,7 +328,7 @@
 }
 
 .mobile-menu-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: #f1f5f9;
 }
 
 /* ==================== FORCE DESKTOP VIEW ==================== */
@@ -386,11 +388,11 @@
     top: 65px;
     left: 0;
     right: 0;
-    background: #1e293b;
+    background: #ffffff;
     padding: 16px 20px;
     z-index: 999;
     gap: 8px;
-    border-top: 1px solid #334155;
+    border-top: 1px solid #e2e8f0;
     box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
   }
 
@@ -434,7 +436,7 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #1e293b;
+  background: #f1f5f9;
 }
 
 ::-webkit-scrollbar-thumb {

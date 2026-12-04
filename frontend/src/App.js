@@ -9,12 +9,16 @@ import Feedback from './pages/Feedback';
 import Finance from './pages/Finance';
 import Forecast from './pages/Forecast';
 import ForgotPassword from './pages/ForgotPassword';
+import Home from './pages/Home';
 import Inventory from './pages/Inventory';
 import Invoices from './pages/Invoice';
+import KnowledgeBase from './pages/KnowledgeBase';
 import Login from './pages/login';
 import MyOrders from './pages/MyOrders';
 import Notifications from './pages/Notifications';
-import Payments from './pages/Payment';
+import PaymentCheckout from './pages/Payment';
+import PaymentsLedger from './pages/Payments';
+import Pricing from './pages/Pricing';
 import Purchases from './pages/Purchases';
 import Register from './pages/register';
 import Reports from './pages/Reports';
@@ -45,6 +49,7 @@ const ROLE_ACCESS = {
   notifications: ['admin', 'staff', 'supplier', 'customer'],
   chat: ['admin', 'staff', 'supplier', 'customer'],
   feedback: ['admin', 'staff', 'supplier', 'customer'],
+  knowledge: ['admin', 'staff', 'supplier', 'customer'],
 };
 
 function PrivateRoute({ children, page }) {
@@ -74,20 +79,22 @@ export default function App() {
           position="top-right"
           toastOptions={{
             style: {
-              background: '#1e293b',
-              color: '#f1f5f9',
-              border: '1px solid #334155'
+              background: '#ffffff',
+              color: '#0f172a',
+              border: '1px solid #e2e8f0'
             }
           }}
         />
         <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/pricing" element={<Pricing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
 
-          <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>
-            <Route index element={<PrivateRoute page="dashboard"><Dashboard /></PrivateRoute>} />
+          <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
+            <Route path="dashboard" element={<PrivateRoute page="dashboard"><Dashboard /></PrivateRoute>} />
             <Route path="inventory" element={<PrivateRoute page="inventory"><Inventory /></PrivateRoute>} />
             <Route path="inventory/:category" element={<PrivateRoute page="inventory"><Inventory /></PrivateRoute>} />
             <Route path="sales" element={<PrivateRoute page="sales"><Sales /></PrivateRoute>} />
@@ -97,13 +104,15 @@ export default function App() {
             <Route path="finance" element={<PrivateRoute page="finance"><Finance /></PrivateRoute>} />
             <Route path="forecast" element={<PrivateRoute page="forecast"><Forecast /></PrivateRoute>} />
             <Route path="shipments" element={<PrivateRoute page="shipments"><Shipments /></PrivateRoute>} />
-            <Route path="payments" element={<PrivateRoute page="payments"><Payments /></PrivateRoute>} />
+            <Route path="payments" element={<PrivateRoute page="payments"><PaymentsLedger /></PrivateRoute>} />
+            <Route path="payments/checkout" element={<PrivateRoute page="payments"><PaymentCheckout /></PrivateRoute>} />
             <Route path="invoices" element={<PrivateRoute page="invoices"><Invoices /></PrivateRoute>} />
             <Route path="chat" element={<PrivateRoute page="chat"><Chat /></PrivateRoute>} />
             <Route path="notifications" element={<PrivateRoute page="notifications"><Notifications /></PrivateRoute>} />
             <Route path="reports" element={<PrivateRoute page="reports"><Reports /></PrivateRoute>} />
             <Route path="settings" element={<PrivateRoute page="settings"><Settings /></PrivateRoute>} />
             <Route path="feedback" element={<PrivateRoute page="feedback"><Feedback /></PrivateRoute>} />
+            <Route path="knowledge" element={<PrivateRoute page="knowledge"><KnowledgeBase /></PrivateRoute>} />
             <Route path="users" element={<PrivateRoute page="users"><Users /></PrivateRoute>} />
             <Route path="my-orders" element={<PrivateRoute page="my-orders"><MyOrders /></PrivateRoute>} />
           </Route>

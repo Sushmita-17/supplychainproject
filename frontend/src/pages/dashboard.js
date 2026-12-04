@@ -1,5 +1,5 @@
 // src/pages/Dashboard.js
-import { AlertTriangle, ArrowUpRight, Bell, DollarSign, Package, ShoppingCart, TrendingUp, Truck } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Bell, DollarSign, Package, ShoppingCart, TrendingUp, Truck, CheckCircle, Building, Factory, FileText, Activity } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -29,6 +29,7 @@ function KPICard({ title, value, subtitle, icon: Icon, color, link }) {
 export default function Dashboard() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
+  const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -44,6 +45,9 @@ export default function Dashboard() {
       endpoint = '/dashboard/supplier';
     } else if (userRole === 'customer') {
       endpoint = '/dashboard/customer';
+      API.get('/suppliers')
+        .then(res => setSuppliers(res.data.items || []))
+        .catch(err => console.error('Error fetching suppliers:', err));
     }
     
     setError(null);
@@ -194,7 +198,10 @@ export default function Dashboard() {
 
             <div style={s.tableCard}>
               <div style={s.tableHeader}>
-                <h3 style={s.chartTitle}>⚠ Low Stock Items</h3>
+                <h3 style={{ ...s.chartTitle, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <AlertTriangle size={18} color="#d97706" />
+                  Low Stock Items
+                </h3>
                 <Link to="/inventory?low_stock=true" style={s.viewAll}>View All <ArrowUpRight size={14} /></Link>
               </div>
               <div style={s.stockList}>
@@ -213,7 +220,9 @@ export default function Dashboard() {
                   </div>
                 ))}
                 {(!low_stock_items || low_stock_items.length === 0) && (
-                  <div style={{ color: '#10b981', textAlign: 'center', padding: 20 }}>✅ All stock levels healthy</div>
+                  <div style={{ color: '#10b981', textAlign: 'center', padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontWeight: 500 }}>
+                    <CheckCircle size={18} /> All stock levels healthy
+                  </div>
                 )}
               </div>
             </div>
@@ -230,7 +239,10 @@ export default function Dashboard() {
             <KPICard title="Shipments" value={shipments} subtitle="In transit" icon={Truck} color="#f59e0b" link="/shipments" />
           </div>
           <div style={s.welcomeCard}>
-            <h3 style={s.welcomeTitle}>📦 Supplier Portal</h3>
+            <h3 style={{ ...s.welcomeTitle, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Package size={20} />
+              Supplier Portal
+            </h3>
             <p style={s.welcomeText}>Manage your products, track purchase orders, and monitor shipments.</p>
           </div>
         </div>
@@ -238,18 +250,86 @@ export default function Dashboard() {
 
       {isCustomer && (
         <div>
+          {/* Customer Profile Banner */}
+          <div style={{ ...s.welcomeCard, display: 'flex', flexDirection: 'column', gap: 10, padding: 24, marginBottom: 24 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <h3 style={{ ...s.welcomeTitle, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Building size={20} color="#2563eb" />
+                  {user?.company_name || 'Individual Portal'}
+                </h3>
+                <p style={s.welcomeText}>
+                  Account Type: <strong style={{ color: '#60a5fa', textTransform: 'capitalize' }}>{user?.customer_type || 'Public'}</strong>
+                </p>
+                {user?.full_name && <p style={{ ...s.welcomeText, fontSize: 13, marginTop: 4 }}>Contact Person: {user.full_name}</p>}
+              </div>
+              <span style={{ ...s.badge, background: '#dcfce7', color: '#166534', padding: '6px 12px', borderRadius: 6, fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Activity size={14} /> Network Active
+              </span>
+            </div>
+          </div>
+
           <div style={s.kpiGrid}>
-            <KPICard title="My Orders" value={myOrders} subtitle="Total orders placed" icon={ShoppingCart} color="#8b5cf6" link="/my-orders" />
-            <KPICard title="Total Spent" value={fmt(totalSpent)} subtitle="Lifetime value" icon={DollarSign} color="#10b981" link="/orders" />
+            <KPICard title="My Orders" value={myOrders} subtitle="Total orders placed" icon={ShoppingCart} color="#8b5cf6" link="/purchases" />
+            <KPICard title="Total Spent" value={fmt(totalSpent)} subtitle="Lifetime purchase value" icon={DollarSign} color="#10b981" link="/purchases" />
           </div>
-          <div style={s.welcomeCard}>
-            <h3 style={s.welcomeTitle}>📋 Customer Portal</h3>
-            <p style={s.welcomeText}>View your orders, invoices, and track shipments.</p>
-          </div>
+
           <div style={s.quickLinksGrid}>
-            <Link to="/my-orders" style={s.quickLink}>📋 My Orders</Link>
-            <Link to="/invoices" style={s.quickLink}>🧾 Invoices</Link>
-            <Link to="/shipments" style={s.quickLink}>🚚 Shipments</Link>
+            <Link to="/purchases" style={s.quickLink}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
+                <FileText size={16} /> Purchase Orders
+              </span>
+            </Link>
+            <Link to="/shipments" style={s.quickLink}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
+                <Truck size={16} /> Shipping & Tracking
+              </span>
+            </Link>
+          </div>
+
+          {/* Suppliers Network */}
+          <div style={{ ...s.tableCard, marginTop: 24 }}>
+            <div style={s.tableHeader}>
+              <h3 style={{ ...s.chartTitle, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Factory size={20} color="#2563eb" />
+                Listed Supply Chain Suppliers & Vendors
+              </h3>
+            </div>
+            <p style={{ color: '#94a3b8', fontSize: 13, marginBottom: 16 }}>
+              Select a listed supplier below to view performance metrics and quickly initiate a purchase order.
+            </p>
+            <div style={s.supplierGrid}>
+              {suppliers.map(sup => (
+                <div key={sup.id} style={s.supplierCard}>
+                  <div style={s.supHeader}>
+                    <div style={s.supName}>{sup.name}</div>
+                    <div style={s.supRating}>★ {sup.rating || '5.0'}</div>
+                  </div>
+                  <div style={s.supBody}>
+                    <div style={s.supRow}>
+                      <span style={{ color: '#64748b' }}>Category:</span>
+                      <span style={{ color: '#f1f5f9' }}>{sup.product_categories || 'Raw Materials'}</span>
+                    </div>
+                    <div style={s.supRow}>
+                      <span style={{ color: '#64748b' }}>Avg. Lead Time:</span>
+                      <span style={{ color: '#f59e0b' }}>{sup.lead_time_days || 5} days</span>
+                    </div>
+                    <div style={s.supRow}>
+                      <span style={{ color: '#64748b' }}>Contact:</span>
+                      <span style={{ color: '#cbd5e1' }}>{sup.contact_person || 'Representative'}</span>
+                    </div>
+                  </div>
+                  <div style={s.supFooter}>
+                    <Link to={`/purchases?supplier_id=${sup.id}`} style={s.supOrderBtn}>
+                      🛒 Order Inventory
+                    </Link>
+                  </div>
+                </div>
+              ))}
+              {suppliers.length === 0 && (
+                <div style={{ color: '#475569', textAlign: 'center', padding: 20, width: '100%' }}>No listed suppliers found</div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -258,43 +338,55 @@ export default function Dashboard() {
 }
 
 const s = {
-  page: { fontFamily: 'Inter,sans-serif', padding: '24px', background: '#0f172a', minHeight: '100vh' },
-  loading: { color: '#64748b', textAlign: 'center', paddingTop: 80 },
+  page: { fontFamily: "'Inter', -apple-system, sans-serif", padding: '28px', background: '#f8fafc', minHeight: '100vh' },
+  loading: { color: '#64748b', textAlign: 'center', paddingTop: 80, fontFamily: "'Inter', sans-serif" },
   header: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 24 },
-  h1: { fontSize: 24, fontWeight: 700, color: '#f1f5f9', margin: 0 },
+  h1: { fontSize: 24, fontWeight: 700, color: '#0f172a', margin: 0 },
   subtitle: { fontSize: 14, color: '#64748b', marginTop: 4 },
   roleBadgeAdmin: { background: '#dc2626', color: '#fff', padding: '2px 8px', borderRadius: 20, fontSize: 11, marginLeft: 8 },
   roleBadgeStaff: { background: '#3b82f6', color: '#fff', padding: '2px 8px', borderRadius: 20, fontSize: 11, marginLeft: 8 },
   roleBadgeSupplier: { background: '#f59e0b', color: '#fff', padding: '2px 8px', borderRadius: 20, fontSize: 11, marginLeft: 8 },
   roleBadgeCustomer: { background: '#10b981', color: '#fff', padding: '2px 8px', borderRadius: 20, fontSize: 11, marginLeft: 8 },
   kpiGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(240px,1fr))', gap: 16, marginBottom: 24 },
-  kpiCard: { background: '#1e293b', borderRadius: 12, padding: 20, border: '1px solid #334155' },
+  kpiCard: { background: '#ffffff', borderRadius: 14, padding: 22, border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.02)' },
   kpiTop: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' },
-  kpiTitle: { fontSize: 13, color: '#64748b', marginBottom: 6, fontWeight: 500 },
-  kpiValue: { fontSize: 26, fontWeight: 700, lineHeight: 1 },
+  kpiTitle: { fontSize: 13, color: '#64748b', marginBottom: 6, fontWeight: 600 },
+  kpiValue: { fontSize: 26, fontWeight: 800, lineHeight: 1, color: '#0f172a' },
   kpiSub: { fontSize: 12, color: '#475569', marginTop: 4 },
   kpiIcon: { width: 48, height: 48, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   chartsRow: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 },
-  chartCard: { background: '#1e293b', borderRadius: 12, padding: 20, border: '1px solid #334155' },
-  chartTitle: { fontSize: 15, fontWeight: 600, color: '#f1f5f9', margin: '0 0 16px' },
-  noData: { color: '#475569', textAlign: 'center', padding: 40 },
+  chartCard: { background: '#ffffff', borderRadius: 14, padding: 22, border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.02)' },
+  chartTitle: { fontSize: 15, fontWeight: 700, color: '#0f172a', margin: '0 0 16px' },
+  noData: { color: '#64748b', textAlign: 'center', padding: 40 },
   bottomRow: { display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 16 },
-  tableCard: { background: '#1e293b', borderRadius: 12, padding: 20, border: '1px solid #334155' },
+  tableCard: { background: '#ffffff', borderRadius: 14, padding: 22, border: '1px solid #e2e8f0', boxShadow: '0 4px 15px rgba(0,0,0,0.02)' },
   tableHeader: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  viewAll: { fontSize: 13, color: '#60a5fa', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 },
+  viewAll: { fontSize: 13, color: '#2563eb', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4, fontWeight: 600 },
   table: { width: '100%', borderCollapse: 'collapse' },
-  th: { padding: '8px 10px', textAlign: 'left', fontSize: 12, color: '#64748b', borderBottom: '1px solid #334155', fontWeight: 600 },
-  td: { padding: '9px 10px', fontSize: 13, color: '#cbd5e1', borderBottom: '1px solid rgba(51,65,85,0.5)' },
+  th: { textAlign: 'left', padding: '12px 16px', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' },
+  td: { padding: '16px', borderBottom: '1px solid #f1f5f9', fontSize: 13, color: '#334155', fontWeight: 500 },
   badge: { background: 'rgba(59,130,246,0.15)', color: '#60a5fa', padding: '2px 8px', borderRadius: 10, fontSize: 11, fontWeight: 600 },
   stockList: { display: 'flex', flexDirection: 'column', gap: 10 },
-  stockItem: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '10px 0', borderBottom: '1px solid #334155' },
-  stockName: { fontSize: 13, fontWeight: 600, color: '#e2e8f0' },
+  stockItem: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid #f1f5f9' },
+  stockIcon: { width: 36, height: 36, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 },
+  stockInfo: { flex: 1 },
+  stockName: { fontSize: 14, fontWeight: 600, color: '#0f172a' },
   stockMeta: { fontSize: 11, color: '#64748b', marginTop: 2 },
-  stockQty: { fontSize: 15, fontWeight: 700 },
-  stockReorder: { fontSize: 11, color: '#475569', marginTop: 2 },
-  welcomeCard: { background: 'linear-gradient(135deg, #1e293b, #0f172a)', borderRadius: 16, padding: 24, marginBottom: 24, border: '1px solid #334155' },
-  welcomeTitle: { fontSize: 18, fontWeight: 600, color: '#f1f5f9', margin: '0 0 8px 0' },
-  welcomeText: { fontSize: 14, color: '#94a3b8', margin: 0 },
+  stockQty: { fontSize: 15, fontWeight: 800, color: '#0f172a' },
+  stockReorder: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  welcomeCard: { background: '#ffffff', borderRadius: 16, padding: 24, marginBottom: 24, border: '1px solid #e2e8f0', boxShadow: '0 10px 30px rgba(0,0,0,0.03)' },
+  welcomeTitle: { fontSize: 18, fontWeight: 800, color: '#0f172a', margin: '0 0 8px 0' },
+  welcomeText: { fontSize: 14, color: '#64748b', margin: 0 },
   quickLinksGrid: { display: 'flex', gap: 16, marginTop: 16, flexWrap: 'wrap' },
-  quickLink: { background: '#1e293b', borderRadius: 12, padding: 12, textAlign: 'center', textDecoration: 'none', color: '#f1f5f9', border: '1px solid #334155' },
+  quickLink: { background: '#f8fafc', borderRadius: 12, padding: 12, textAlign: 'center', textDecoration: 'none', color: '#2563eb', border: '1px solid #e2e8f0', fontWeight: 700, fontSize: 13, transition: 'background 0.2s' },
+  supplierGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 16 },
+  supplierCard: { background: '#ffffff', borderRadius: 14, padding: 18, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', boxShadow: '0 4px 15px rgba(0,0,0,0.02)' },
+  supHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  supName: { fontSize: 15, fontWeight: 800, color: '#0f172a' },
+  supRating: { fontSize: 12, fontWeight: 800, color: '#d97706', background: '#fef3c7', padding: '2px 8px', borderRadius: 6 },
+  supCat: { fontSize: 12, color: '#64748b', display: 'inline-block', background: '#f1f5f9', padding: '3px 8px', borderRadius: 6, marginBottom: 12 },
+  supBody: { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, marginBottom: 16 },
+  supRow: { display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(51,65,85,0.3)', paddingBottom: 4 },
+  supFooter: { display: 'flex' },
+  supOrderBtn: { background: 'linear-gradient(135deg, #2563eb, #4f46e5)', color: '#fff', border: 'none', padding: '8px', borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12, textDecoration: 'none', width: '100%' },
 };

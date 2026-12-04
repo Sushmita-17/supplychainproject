@@ -40,7 +40,7 @@ export default function Feedback() {
     setLoading(true);
     try {
       await axios.post(`${API}/feedback/submit`, form, { headers });
-      toast.success('✅ Feedback submitted! Thank you!');
+      toast.success('Feedback submitted! Thank you!');
       setForm({ category: 'suggestion', message: '' });
       fetchMyFeedbacks();
       setActiveTab('mine');
@@ -187,7 +187,7 @@ export default function Feedback() {
               color: '#fff', border: 'none', borderRadius: '8px',
               cursor: 'pointer', fontWeight: 600, fontSize: '15px'
             }}>
-            {loading ? '⏳ Submitting...' : '🚀 Submit Feedback'}
+            {loading ? 'Submitting...' : 'Submit Feedback'}
           </button>
         </div>
       )}
@@ -293,10 +293,10 @@ export default function Feedback() {
                             {cat.icon} {fb.category}
                           </span>
                           <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>
-                            👤 {fb.full_name || fb.username}
+                            {fb.full_name || fb.username}
                           </span>
                           <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-                            📅 {new Date(fb.created_at).toLocaleDateString()}
+                            {new Date(fb.created_at).toLocaleDateString()}
                           </span>
                         </div>
                         <p style={{ margin: '0 0 12px', fontSize: '14px', color: '#374151', lineHeight: '1.6' }}>
@@ -312,9 +312,9 @@ export default function Feedback() {
                               background: st.bg, color: st.color,
                               fontWeight: 600, cursor: 'pointer', outline: 'none'
                             }}>
-                            <option value="pending">⏳ Pending</option>
-                            <option value="reviewed">👀 Reviewed</option>
-                            <option value="resolved">✅ Resolved</option>
+                            <option value="pending">Pending</option>
+                            <option value="reviewed">Reviewed</option>
+                            <option value="resolved">Resolved</option>
                           </select>
                         </div>
                       </div>
@@ -325,7 +325,7 @@ export default function Feedback() {
                           cursor: 'pointer', fontWeight: 600, fontSize: '13px',
                           marginLeft: '12px'
                         }}>
-                        🗑️ Delete
+                        Delete
                       </button>
                     </div>
                   </div>
@@ -338,3 +338,6 @@ export default function Feedback() {
     </div>
   );
 }
+
+
+

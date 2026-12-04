@@ -12,7 +12,7 @@ const SEASONS    = ['Spring','Summer','Fall','Winter'];
 const MATERIALS  = ['Wood','Metal','Glass','Plastic','Fabric'];
 const COLORS     = ['Red','Blue','Green','Black','White','Brown','Gray'];
 
-const CATEGORY_ICONS = { Bed:'🛏', Chair:'🪑', Sofa:'🛋', Table:'🪵', Desk:'🖥', All:'📦' };
+const CATEGORY_ICONS = { Bed:'bed', Chair:'chair', Sofa:'sofa', Table:'table', Desk:'desk', All:'box' };
 
 function Modal({ title, onClose, children }) {
   return (
@@ -155,7 +155,7 @@ export default function Inventory() {
       {/* Header */}
       <div style={s.header}>
         <div>
-          <h1 style={s.h1}>{CATEGORY_ICONS[category] || '📦'} Inventory {category !== 'All' ? `— ${category}s` : ''}</h1>
+          <h1 style={s.h1}>{CATEGORY_ICONS[category] || 'box'} Inventory {category !== 'All' ? `— ${category}s` : ''}</h1>
           <p style={s.sub}>{total} products • {stats?.stats?.low_stock_count || 0} low stock</p>
         </div>
         

@@ -23,3 +23,91 @@ button {
 .container {
   padding: 20px;
 }
+
+:root {
+  color-scheme: light;
+  --page-background: #f8fafc;
+  --surface-background: #ffffff;
+  --surface-border: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: var(--page-background);
+  color: var(--text-primary);
+}
+
+button,
+input,
+select,
+textarea {
+  color-scheme: light;
+}
+
+[style*="background: rgb(15, 23, 42)"],
+[style*="background-color: rgb(15, 23, 42)"],
+[style*="background: rgb(30, 41, 59)"],
+[style*="background-color: rgb(30, 41, 59)"] {
+  background: var(--surface-background) !important;
+  color: var(--text-secondary) !important;
+  border-color: var(--surface-border) !important;
+}
+
+[style*="background: linear-gradient(135deg, rgb(15, 23, 42)"],
+[style*="background: rgba(15, 23, 42"] {
+  background: var(--page-background) !important;
+  background-image: none !important;
+  color: var(--text-primary) !important;
+  border-color: var(--surface-border) !important;
+}
+
+[style*="background: rgb(51, 65, 85)"],
+[style*="background-color: rgb(51, 65, 85)"] {
+  background: #f1f5f9 !important;
+  color: #334155 !important;
+}
+
+[style*="background: rgb(71, 85, 105)"],
+[style*="background-color: rgb(71, 85, 105)"] {
+  background: #e2e8f0 !important;
+  color: #334155 !important;
+}
+
+[style*="color: rgb(241, 245, 249)"],
+[style*="color: rgb(226, 232, 240)"] {
+  color: var(--text-primary) !important;
+}
+
+[style*="color: rgb(203, 213, 225)"],
+[style*="color: rgb(148, 163, 184)"] {
+  color: var(--text-secondary) !important;
+}
+
+[style*="rgb(51, 65, 85)"] {
+  border-color: var(--surface-border) !important;
+}
+
+.recharts-cartesian-grid line {
+  stroke: #e2e8f0 !important;
+}
+
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: #cbd5e1 !important;
+}
+
+.recharts-cartesian-axis-tick-value,
+.recharts-legend-item-text,
+.recharts-text {
+  fill: #64748b !important;
+}
+
+svg [stroke="#94a3b8"],
+svg [stroke="#64748b"] {
+  stroke: #64748b !important;
+}

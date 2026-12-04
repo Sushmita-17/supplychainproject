@@ -57,6 +57,6 @@ for _, row in df.iterrows():
         success += 1
     except Exception as e:
         errors += 1
-        print(f"❌ Row {_} failed: {e}")
+        print(f"Row {_} failed: {e}")
 
-print(f"✅ Imported {success} rows | ❌ Failed: {errors}")
+print(f"Imported {success} rows | Failed: {errors}")

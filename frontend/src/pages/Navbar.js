@@ -38,44 +38,44 @@ const Navbar = () => {
   // Role-based menu items
   const getMenuItems = () => {
     const commonItems = [
-      { path: '/dashboard', label: 'Dashboard', icon: '📊' },
+      { path: '/dashboard', label: 'Dashboard', icon: 'chart' },
     ];
 
     if (userRole === 'admin') {
       return [
         ...commonItems,
-        { path: '/inventory', label: 'Inventory', icon: '📦' },
-        { path: '/sales', label: 'Sales', icon: '💰' },
-        { path: '/purchases', label: 'Purchases', icon: '🛒' },
-        { path: '/suppliers', label: 'Suppliers', icon: '🏭' },
-        { path: '/customers', label: 'Customers', icon: '👥' },
-        { path: '/finance', label: 'Finance', icon: '💵' },
-        { path: '/reports', label: 'Reports', icon: '📄' },
-        { path: '/users', label: 'Users', icon: '👨‍💼' },
+        { path: '/inventory', label: 'Inventory', icon: 'box' },
+        { path: '/sales', label: 'Sales', icon: 'dollar' },
+        { path: '/purchases', label: 'Purchases', icon: 'cart' },
+        { path: '/suppliers', label: 'Suppliers', icon: 'factory' },
+        { path: '/customers', label: 'Customers', icon: 'users' },
+        { path: '/finance', label: 'Finance', icon: '$' },
+        { path: '/reports', label: 'Reports', icon: 'file' },
+        { path: '/users', label: 'Users', icon: 'user' },
       ];
     } else if (userRole === 'staff') {
       return [
         ...commonItems,
-        { path: '/inventory', label: 'Inventory', icon: '📦' },
-        { path: '/sales', label: 'Sales', icon: '💰' },
-        { path: '/purchases', label: 'Purchases', icon: '🛒' },
-        { path: '/suppliers', label: 'Suppliers', icon: '🏭' },
-        { path: '/customers', label: 'Customers', icon: '👥' },
-        { path: '/reports', label: 'Reports', icon: '📄' },
+        { path: '/inventory', label: 'Inventory', icon: 'box' },
+        { path: '/sales', label: 'Sales', icon: 'dollar' },
+        { path: '/purchases', label: 'Purchases', icon: 'cart' },
+        { path: '/suppliers', label: 'Suppliers', icon: 'factory' },
+        { path: '/customers', label: 'Customers', icon: 'users' },
+        { path: '/reports', label: 'Reports', icon: 'file' },
       ];
     } else if (userRole === 'supplier') {
       return [
         ...commonItems,
-        { path: '/my-products', label: 'My Products', icon: '📦' },
-        { path: '/purchase-orders', label: 'Purchase Orders', icon: '🛒' },
-        { path: '/shipments', label: 'Shipments', icon: '🚚' },
+        { path: '/my-products', label: 'My Products', icon: 'box' },
+        { path: '/purchase-orders', label: 'Purchase Orders', icon: 'cart' },
+        { path: '/shipments', label: 'Shipments', icon: 'truck' },
       ];
     } else {
       return [
         ...commonItems,
-        { path: '/products', label: 'Shop', icon: '🛍️' },
-        { path: '/my-orders', label: 'My Orders', icon: '📋' },
-        { path: '/cart', label: 'Cart', icon: '🛒' },
+        { path: '/products', label: 'Shop', icon: 'shop' },
+        { path: '/my-orders', label: 'My Orders', icon: 'list' },
+        { path: '/cart', label: 'Cart', icon: 'cart' },
       ];
     }
   };
@@ -86,13 +86,13 @@ const Navbar = () => {
   const getRoleStyle = () => {
     switch (userRole) {
       case 'admin':
-        return { color: '#dc2626', icon: '👑', label: 'Admin' };
+        return { color: '#dc2626', icon: 'crown', label: 'Admin' };
       case 'staff':
-        return { color: '#3b82f6', icon: '👔', label: 'Staff' };
+        return { color: '#3b82f6', icon: 'user', label: 'Staff' };
       case 'supplier':
-        return { color: '#f59e0b', icon: '🏭', label: 'Supplier' };
+        return { color: '#f59e0b', icon: 'factory', label: 'Supplier' };
       default:
-        return { color: '#10b981', icon: '🛒', label: 'Customer' };
+        return { color: '#10b981', icon: 'cart', label: 'Customer' };
     }
   };
 
@@ -102,9 +102,9 @@ const Navbar = () => {
     <nav className="navbar">
       <div className="navbar-container">
         {/* Logo */}
-        <Link to="/" className="navbar-logo">
-          <span className="logo-icon">⛓️</span>
-          <span className="logo-text">SCM System</span>
+        <Link to="/dashboard" className="navbar-logo">
+          <span className="logo-icon">chain</span>
+          <span className="logo-text">NepalInventory</span>
         </Link>
 
         {/* Mobile Menu Button */}
@@ -112,7 +112,7 @@ const Navbar = () => {
           className="mobile-menu-btn"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
         >
-          <span className="menu-icon">☰</span>
+          <span className="menu-icon">menu</span>
         </button>
 
         {/* Navigation Links */}
@@ -134,7 +134,7 @@ const Navbar = () => {
         <div className="navbar-right">
           {/* Notification Button */}
           <button className="notification-btn">
-            <span className="notification-icon">🔔</span>
+            <span className="notification-icon">bell</span>
             <span className="notification-badge">3</span>
           </button>
 
@@ -187,12 +187,12 @@ const Navbar = () => {
                     className="dropdown-item"
                     onClick={() => setDropdownOpen(false)}
                   >
-                    <span className="dropdown-icon">⚙️</span>
+                    <span className="dropdown-icon">settings</span>
                     <span>Settings</span>
                   </Link>
                 )}
                 <button className="dropdown-item logout" onClick={handleLogout}>
-                  <span className="dropdown-icon">🚪</span>
+                  <span className="dropdown-icon">logout</span>
                   <span>Logout</span>
                 </button>
               </div>
@@ -205,3 +205,5 @@ const Navbar = () => {
 };
 
 export default Navbar;
+
+

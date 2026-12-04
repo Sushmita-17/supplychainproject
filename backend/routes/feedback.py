@@ -9,7 +9,7 @@ feedback_bp = Blueprint('feedback', __name__)
 
 def send_feedback_notification(feedback_id, username, category, message):
     """Send notification to Admin when new feedback is submitted"""
-    title = f"📝 New Feedback from {username}"
+    title = f"📝 📝 New Feedback from {username}"
     short_message = message[:100] + "..." if len(message) > 100 else message
     notification_message = f"Category: {category}\nMessage: {short_message}"
     
@@ -27,7 +27,7 @@ def send_feedback_notification(feedback_id, username, category, message):
 
 def send_feedback_status_notification(feedback_id, user_id, status, username):
     """Send notification to user when their feedback status is updated"""
-    title = f"📝 Feedback Status Updated"
+    title = f"Feedback Status Updated"
     
     if status == 'reviewed':
         message = f"Thank you for your feedback! It has been reviewed by our team."
@@ -161,7 +161,7 @@ def delete_feedback(current_user, fid):
     # Optional: Send notification to user that their feedback was deleted
     if feedback.get('user_id'):
         admin_users = query("SELECT id FROM users WHERE role = 'admin'", fetchall=True)
-        title = "📝 Feedback Removed"
+        title = "Feedback Removed"
         message = "A feedback submission has been reviewed and removed by an administrator."
         
         for admin in admin_users:

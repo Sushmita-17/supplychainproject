@@ -5,17 +5,17 @@ import { useAuth } from '../context/AuthContext';
 import API from '../utils/api';
 
 const TYPE_COLORS = {
-  low_stock:     { bg:'rgba(239,68,68,0.1)',   border:'rgba(239,68,68,0.3)',   color:'#ef4444', icon:'🔴' },
-  reorder:       { bg:'rgba(245,158,11,0.1)',  border:'rgba(245,158,11,0.3)',  color:'#f59e0b', icon:'📦' },
-  delay:         { bg:'rgba(239,68,68,0.1)',   border:'rgba(239,68,68,0.3)',   color:'#ef4444', icon:'⚠️' },
-  system:        { bg:'rgba(59,130,246,0.1)',  border:'rgba(59,130,246,0.3)',  color:'#3b82f6', icon:'✅' },
-  high_demand:   { bg:'rgba(16,185,129,0.1)',  border:'rgba(16,185,129,0.3)',  color:'#10b981', icon:'📈' },
-  purchase_order: { bg:'rgba(139,92,246,0.1)', border:'rgba(139,92,246,0.3)',  color:'#a78bfa', icon:'📦' },
-  payment:       { bg:'rgba(16,185,129,0.1)',  border:'rgba(16,185,129,0.3)',  color:'#10b981', icon:'💰' },
-  feedback:      { bg:'rgba(245,158,11,0.1)',  border:'rgba(245,158,11,0.3)',  color:'#f59e0b', icon:'📝' },
-  chat:          { bg:'rgba(139,92,246,0.1)',  border:'rgba(139,92,246,0.3)',  color:'#a78bfa', icon:'💬' },
-  new_product:   { bg:'rgba(59,130,246,0.1)',  border:'rgba(59,130,246,0.3)',  color:'#3b82f6', icon:'🆕' },
-  out_of_stock:  { bg:'rgba(239,68,68,0.1)',   border:'rgba(239,68,68,0.3)',   color:'#ef4444', icon:'❌' },
+  low_stock:     { bg:'rgba(239,68,68,0.1)',   border:'rgba(239,68,68,0.3)',   color:'#ef4444', icon:'circle' },
+  reorder:       { bg:'rgba(245,158,11,0.1)',  border:'rgba(245,158,11,0.3)',  color:'#f59e0b', icon:'box' },
+  delay:         { bg:'rgba(239,68,68,0.1)',   border:'rgba(239,68,68,0.3)',   color:'#ef4444', icon:'warning' },
+  system:        { bg:'rgba(59,130,246,0.1)',  border:'rgba(59,130,246,0.3)',  color:'#3b82f6', icon:'check' },
+  high_demand:   { bg:'rgba(16,185,129,0.1)',  border:'rgba(16,185,129,0.3)',  color:'#10b981', icon:'trending' },
+  purchase_order: { bg:'rgba(139,92,246,0.1)', border:'rgba(139,92,246,0.3)',  color:'#a78bfa', icon:'box' },
+  payment:       { bg:'rgba(16,185,129,0.1)',  border:'rgba(16,185,129,0.3)',  color:'#10b981', icon:'dollar' },
+  feedback:      { bg:'rgba(245,158,11,0.1)',  border:'rgba(245,158,11,0.3)',  color:'#f59e0b', icon:'edit' },
+  chat:          { bg:'rgba(139,92,246,0.1)',  border:'rgba(139,92,246,0.3)',  color:'#a78bfa', icon:'message' },
+  new_product:   { bg:'rgba(59,130,246,0.1)',  border:'rgba(59,130,246,0.3)',  color:'#3b82f6', icon:'plus' },
+  out_of_stock:  { bg:'rgba(239,68,68,0.1)',   border:'rgba(239,68,68,0.3)',   color:'#ef4444', icon:'x' },
 };
 
 export default function Notifications() {
@@ -136,22 +136,22 @@ export default function Notifications() {
       {/* Header */}
       <div style={s.header}>
         <div>
-          <h1 style={s.h1}>🔔 Notifications</h1>
+          <h1 style={s.h1}>Notifications</h1>
           {unreadCount > 0 && <span style={s.unreadBadge}>{unreadCount} unread</span>}
         </div>
         <div style={s.headerActions}>
           {canBroadcast && (
             <button onClick={() => setShowBroadcastModal(true)} style={s.broadcastBtn}>
-              📢 Broadcast
+              broadcast
             </button>
           )}
           {canDeleteAll && notifications.length > 0 && (
             <button onClick={deleteAll} style={s.deleteAllBtn}>
-              🗑️ Delete All
+              trash Delete All
             </button>
           )}
           {unreadCount > 0 && (
-            <button onClick={markAllRead} style={s.markAllBtn}>✓ Mark All Read</button>
+            <button onClick={markAllRead} style={s.markAllBtn}>check Mark All Read</button>
           )}
         </div>
       </div>
@@ -179,17 +179,17 @@ export default function Notifications() {
       {/* Filter Tabs */}
       <div style={s.filterRow}>
         {[
-          ['all', '📋 All'],
-          ['unread', '🔴 Unread'],
-          ['low_stock', '📦 Low Stock'],
-          ['reorder', '🔄 Reorder'],
-          ['purchase_order', '📦 Purchase Orders'],
-          ['payment', '💰 Payments'],
-          ['feedback', '📝 Feedback'],
-          ['chat', '💬 Chat'],
-          ['system', '✅ System'],
-          ['high_demand', '📈 High Demand'],
-          ['delay', '⚠️ Delays'],
+          ['all', 'All'],
+          ['unread', 'Unread'],
+          ['low_stock', 'Low Stock'],
+          ['reorder', 'Reorder'],
+          ['purchase_order', 'Purchase Orders'],
+          ['payment', 'Payments'],
+          ['feedback', 'Feedback'],
+          ['chat', 'Chat'],
+          ['system', 'System'],
+          ['high_demand', 'High Demand'],
+          ['delay', 'Delays'],
         ].map(([val, label]) => (
           <button
             key={val}
@@ -206,7 +206,7 @@ export default function Notifications() {
         <div style={s.loading}>Loading notifications...</div>
       ) : filtered.length === 0 ? (
         <div style={s.empty}>
-          <div style={{ fontSize: 48, marginBottom: 12 }}>🔔</div>
+          <div style={{ fontSize: 48, marginBottom: 12 }}>bell</div>
           <div style={{ color: '#64748b' }}>No notifications found</div>
         </div>
       ) : (
@@ -233,13 +233,13 @@ export default function Notifications() {
                     </div>
                     {n.message && <div style={s.notifMsg}>{n.message}</div>}
                     {n.product_name && (
-                      <div style={s.notifProduct}>📦 {n.product_name}</div>
+                      <div style={s.notifProduct}>{n.product_name}</div>
                     )}
                     {n.purchase_id && (
-                      <div style={s.notifProduct}>📋 PO #{n.purchase_id}</div>
+                      <div style={s.notifProduct}>PO #{n.purchase_id}</div>
                     )}
                     {n.payment_id && (
-                      <div style={s.notifProduct}>💰 Payment #{n.payment_id}</div>
+                      <div style={s.notifProduct}>Payment #{n.payment_id}</div>
                     )}
                     <div style={s.notifTime}>{fmt(n.created_at)}</div>
                   </div>
@@ -256,7 +256,7 @@ export default function Notifications() {
                       Mark Read
                     </button>
                   )}
-                  {n.is_read && <span style={s.readLabel}>✓ Read</span>}
+                  {n.is_read && <span style={s.readLabel}>check Read</span>}
                 </div>
               </div>
             );
@@ -269,7 +269,7 @@ export default function Notifications() {
         <div style={s.overlay} onClick={() => setShowBroadcastModal(false)}>
           <div style={s.modal} onClick={e => e.stopPropagation()}>
             <div style={s.modalHeader}>
-              <h3 style={s.modalTitle}>📢 Send Broadcast</h3>
+              <h3 style={s.modalTitle}>Send Broadcast</h3>
               <button onClick={() => setShowBroadcastModal(false)} style={s.closeBtn}>✕</button>
             </div>
             <div style={s.modalBody}>
@@ -352,3 +352,5 @@ const s = {
   cancelBtn: { padding: '9px 20px', borderRadius: 8, border: '1px solid #334155', background: 'transparent', color: '#94a3b8', cursor: 'pointer', fontSize: 13 },
   sendBtn: { padding: '9px 20px', borderRadius: 8, border: 'none', background: 'linear-gradient(135deg,#3b82f6,#8b5cf6)', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600 },
 };
+
+

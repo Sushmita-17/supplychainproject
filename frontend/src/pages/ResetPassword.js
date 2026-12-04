@@ -21,7 +21,7 @@ export default function ResetPassword() {
   const submit = async e => {
     e.preventDefault();
     if (password !== password2) return toast.error('Passwords do not match');
-    if (password.length < 6)    return toast.error('Password must be at least 6 characters');
+    if (password.length < 6)    return toast.error('Password reset failed. Please try again.');
     setLoading(true);
     try {
       await API.post('/auth/reset-password', { token, new_password: password });

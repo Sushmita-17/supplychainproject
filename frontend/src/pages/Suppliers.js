@@ -152,13 +152,13 @@ function SupplierPortalView({ supplierId, supplierName, onLogout }) {
           onClick={() => setActiveTab('purchases')} 
           style={{...s.navBtn, ...(activeTab === 'purchases' ? s.navBtnActive : {})}}
         >
-          📦 My Purchases
+          My Purchases
         </button>
         <button 
           onClick={() => setActiveTab('payments')} 
           style={{...s.navBtn, ...(activeTab === 'payments' ? s.navBtnActive : {})}}
         >
-          💳 Payment History
+          Payment History
         </button>
       </div>
 

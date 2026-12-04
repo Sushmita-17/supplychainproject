@@ -48,8 +48,8 @@ for filename in os.listdir(routes_dir):
     if fixed > 0:
         with open(filepath, 'w', encoding='utf-8') as f:
             f.writelines(new_lines)
-        print(f'✅ Fixed {fixed} function(s) in: {filename}')
+        print(f'Fixed {fixed} function(s) in: {filename}')
     else:
-        print(f'⏭️  OK: {filename}')
+        print(f'OK: {filename}')
 
-print('\n✅ All done! Restart backend now.')
+print('\nAll done! Restart backend now.')

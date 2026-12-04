@@ -12,7 +12,7 @@ def send_order_notification(order_id, customer_name, product_name, quantity, tot
     """Send notification when an order is created or updated"""
     
     if status == 'pending':
-        title = f"📋 New {order_type} #{order_id} from {customer_name}"
+        title = f"New {order_type} #{order_id} from {customer_name}"
         message = f"New order for {quantity} x {product_name} (Total: ${total_amount:.2f})"
         # Send to Admin and Staff
         admin_staff_users = query("""
@@ -33,7 +33,7 @@ def send_order_notification(order_id, customer_name, product_name, quantity, tot
     
     else:
         # Status update notification
-        title = f"📋 {order_type} #{order_id} Status Updated to {status.capitalize()}"
+        title = f"{order_type} #{order_id} Status Updated to {status.capitalize()}"
         message = f"Your order for {product_name} is now {status}"
         
         # Send to customer

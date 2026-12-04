@@ -43,7 +43,7 @@ export default function Customers() {
   return (
     <div style={s.page}>
       <div style={s.header}>
-        <h1 style={s.h1}>👥 Customers</h1>
+        <h1 style={s.h1}>Customers</h1>
         <div style={s.actions}>
           <input style={s.search} placeholder="Search customers..." value={search}
             onChange={e => setSearch(e.target.value)} />

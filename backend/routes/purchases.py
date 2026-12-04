@@ -10,7 +10,7 @@ def send_purchase_order_notifications(purchase_id, customer_name, product_name, 
     """Send notifications to Admin, Staff, and Supplier when a purchase order is created"""
     
     # Notification for Admin and Staff
-    admin_staff_title = f"📦 New Purchase Order from {customer_name}"
+    admin_staff_title = f"New Purchase Order from {customer_name}"
     admin_staff_message = f"{customer_name} has placed a purchase order for {quantity} x {product_name} (Total: ${total_cost:.2f})"
     
     # Get all Admin and Staff users
@@ -26,7 +26,7 @@ def send_purchase_order_notifications(purchase_id, customer_name, product_name, 
     
     # Notification for Supplier
     if supplier_id:
-        supplier_title = f"📦 New Purchase Order for {product_name}"
+        supplier_title = f"New Purchase Order for {product_name}"
         supplier_message = f"Customer {customer_name} has ordered {quantity} units of {product_name}. Total: ${total_cost:.2f}"
         query("""
             INSERT INTO notifications (user_id, title, message, type, purchase_id, product_id, is_read, created_at)
@@ -38,7 +38,7 @@ def send_purchase_order_notifications(purchase_id, customer_name, product_name, 
 
 def send_status_update_notification(purchase_id, customer_id, product_name, new_status):
     """Send notification to customer when purchase order status is updated"""
-    status_title = f"📦 Purchase Order #{purchase_id} Status Updated"
+    status_title = f"Purchase Order #{purchase_id} Status Updated"
     status_message = f"Your purchase order for {product_name} is now {new_status}"
     
     query("""

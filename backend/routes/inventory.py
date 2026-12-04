@@ -13,7 +13,7 @@ def send_low_stock_notification(product_id, product_name, current_stock, reorder
         SELECT id FROM users WHERE role IN ('admin', 'staff')
     """) or []
     
-    title = f"⚠️ Low Stock Alert: {product_name}"
+    title = f"Low Stock Alert: {product_name}"
     message = f"{product_name} has only {current_stock} units left (reorder at {reorder_point})"
     
     for user in admin_staff_users:
@@ -36,7 +36,7 @@ def send_new_product_notification(product_id, product_name, product_price):
         SELECT id FROM users WHERE role IN ('admin', 'staff')
     """) or []
     
-    title = f"🆕 New Product Added: {product_name}"
+    title = f"New Product Added: {product_name}"
     message = f"A new product '{product_name}' has been added to inventory at ${product_price:.2f}"
     
     for user in admin_staff_users:
@@ -52,7 +52,7 @@ def send_product_out_of_stock_notification(product_id, product_name):
         SELECT id FROM users WHERE role IN ('admin', 'staff')
     """) or []
     
-    title = f"❌ Out of Stock: {product_name}"
+    title = f"Out of Stock: {product_name}"
     message = f"{product_name} is now out of stock. Please restock soon."
     
     for user in admin_staff_users:

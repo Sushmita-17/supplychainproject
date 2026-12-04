@@ -7,7 +7,7 @@ import API from '../utils/api';
 
 const COLORS = ['#3b82f6','#10b981','#8b5cf6','#f59e0b','#ef4444','#06b6d4','#ec4899'];
 
-// ─── helpers ───────────────────────────────────────────────────────────
+
 const n  = v => Number(v) || 0;
 const fmt  = v => `$${n(v).toLocaleString('en',{maximumFractionDigits:0})}`;
 const fmtK = v => n(v) >= 1000 ? `$${(n(v)/1000).toFixed(1)}K` : fmt(v);
@@ -31,15 +31,15 @@ function runAIForecast(data) {
   const stockScore = total > 0 ? Math.round((healthy / total) * 100) : 100;
 
   if (out > 0) {
-    alerts.push({ level:'critical', icon:'🚨', text:`${out} product(s) are completely OUT OF STOCK. Revenue loss is occurring right now.` });
-    recommendations.push({ priority:'HIGH', icon:'📦', category:'Stock', action:`Immediately place emergency orders for ${out} out-of-stock product(s) to prevent further revenue loss.` });
+    alerts.push({ level:'critical', icon:'alert', text:`${out} product(s) are completely OUT OF STOCK. Revenue loss is occurring right now.` });
+    recommendations.push({ priority:'HIGH', icon:'box', category:'Stock', action:`Immediately place emergency orders for ${out} out-of-stock product(s) to prevent further revenue loss.` });
   }
   if (low > 0) {
-    alerts.push({ level:'warning', icon:'⚠️', text:`${low} product(s) are running low and will stock out within days if not reordered.` });
-    recommendations.push({ priority:'HIGH', icon:'🔄', category:'Stock', action:`Reorder ${low} low-stock product(s) now. Average lead time is 7 days — act before stockout.` });
+    alerts.push({ level:'warning', icon:'warning', text:`${low} product(s) are running low and will stock out within days if not reordered.` });
+    recommendations.push({ priority:'HIGH', icon:'refresh', category:'Stock', action:`Reorder ${low} low-stock product(s) now. Average lead time is 7 days — act before stockout.` });
   }
   if (reorder.length === 0) {
-    insights.push({ type:'success', icon:'✅', title:'Stock Health Excellent', text:`All ${total} products are above reorder points. Stock health score: ${stockScore}%.` });
+    insights.push({ type:'success', icon:'check', title:'Stock Health Excellent', text:`All ${total} products are above reorder points. Stock health score: ${stockScore}%.` });
   }
 
   // 2 ── Revenue trend & growth
@@ -57,30 +57,30 @@ function runAIForecast(data) {
     nextMonthProfit = lastProfit * (1 + growthRate / 100);
 
     if (growthRate > 20) {
-      insights.push({ type:'success', icon:'🚀', title:'Exceptional Growth', text:`Revenue surged ${growthRate.toFixed(1)}% in the last quarter. Your business is in high-growth mode.` });
-      recommendations.push({ priority:'HIGH', icon:'📈', category:'Growth', action:`Revenue growing at ${growthRate.toFixed(1)}%. Scale up inventory by 30-40% to capitalise on demand surge.` });
+      insights.push({ type:'success', icon:'rocket', title:'Exceptional Growth', text:`Revenue surged ${growthRate.toFixed(1)}% in the last quarter. Your business is in high-growth mode.` });
+      recommendations.push({ priority:'HIGH', icon:'trending', category:'Growth', action:`Revenue growing at ${growthRate.toFixed(1)}%. Scale up inventory by 30-40% to capitalise on demand surge.` });
     } else if (growthRate > 10) {
-      insights.push({ type:'success', icon:'📈', title:'Strong Revenue Growth', text:`Revenue grew ${growthRate.toFixed(1)}% in the last 3 months. Healthy upward trajectory.` });
-      recommendations.push({ priority:'MEDIUM', icon:'💰', category:'Growth', action:`Sustain ${growthRate.toFixed(1)}% growth by increasing top-category stock levels by 20%.` });
+      insights.push({ type:'success', icon:'trending', title:'Strong Revenue Growth', text:`Revenue grew ${growthRate.toFixed(1)}% in the last 3 months. Healthy upward trajectory.` });
+      recommendations.push({ priority:'MEDIUM', icon:'dollar', category:'Growth', action:`Sustain ${growthRate.toFixed(1)}% growth by increasing top-category stock levels by 20%.` });
     } else if (growthRate > 0) {
-      insights.push({ type:'info', icon:'📊', title:'Steady Growth', text:`Revenue growing at ${growthRate.toFixed(1)}%. Stable business performance.` });
+      insights.push({ type:'info', icon:'chart', title:'Steady Growth', text:`Revenue growing at ${growthRate.toFixed(1)}%. Stable business performance.` });
     } else if (growthRate < -15) {
-      insights.push({ type:'danger', icon:'📉', title:'Revenue Declining Sharply', text:`Revenue fell ${Math.abs(growthRate).toFixed(1)}% in the last quarter. Immediate action required.` });
-      alerts.push({ level:'critical', icon:'📉', text:`Revenue declined ${Math.abs(growthRate).toFixed(1)}%. Consider promotions, pricing review, or new product lines.` });
-      recommendations.push({ priority:'HIGH', icon:'🎯', category:'Revenue', action:`Launch immediate promotional campaigns with 10-15% discounts to recover declining revenue.` });
+      insights.push({ type:'danger', icon:'down', title:'Revenue Declining Sharply', text:`Revenue fell ${Math.abs(growthRate).toFixed(1)}% in the last quarter. Immediate action required.` });
+      alerts.push({ level:'critical', icon:'down', text:`Revenue declined ${Math.abs(growthRate).toFixed(1)}%. Consider promotions, pricing review, or new product lines.` });
+      recommendations.push({ priority:'HIGH', icon:'target', category:'Revenue', action:`Launch immediate promotional campaigns with 10-15% discounts to recover declining revenue.` });
     } else if (growthRate < 0) {
-      insights.push({ type:'warning', icon:'📉', title:'Revenue Slightly Declining', text:`Revenue dipped ${Math.abs(growthRate).toFixed(1)}%. Monitor closely and investigate root cause.` });
-      recommendations.push({ priority:'MEDIUM', icon:'🎯', category:'Revenue', action:`Revenue slightly declining. Review pricing strategy and customer retention programs.` });
+      insights.push({ type:'warning', icon:'down', title:'Revenue Slightly Declining', text:`Revenue dipped ${Math.abs(growthRate).toFixed(1)}%. Monitor closely and investigate root cause.` });
+      recommendations.push({ priority:'MEDIUM', icon:'target', category:'Revenue', action:`Revenue slightly declining. Review pricing strategy and customer retention programs.` });
     }
 
     predictions.push({
-      label:'Next Month Revenue', icon:'💰',
+      label:'Next Month Revenue', icon:'dollar',
       value:`$${Math.round(nextMonthRev).toLocaleString()}`,
       change:`${growthRate > 0 ? '+' : ''}${growthRate.toFixed(1)}%`,
       color: growthRate >= 0 ? '#10b981' : '#ef4444',
     });
     predictions.push({
-      label:'Next Month Profit', icon:'📈',
+      label:'Next Month Profit', icon:'trending',
       value:`$${Math.round(nextMonthProfit).toLocaleString()}`,
       change:`${growthRate > 0 ? '+' : ''}${growthRate.toFixed(1)}%`,
       color:'#3b82f6',
@@ -110,24 +110,24 @@ function runAIForecast(data) {
   if (byseason.length > 0) {
     const peak = byseason[0], offpeak = byseason[byseason.length-1];
     const multiplier = n(offpeak.units_sold) > 0 ? (n(peak.units_sold)/n(offpeak.units_sold)).toFixed(1) : '∞';
-    insights.push({ type:'info', icon:'🌡️', title:`Peak Season: ${peak.season}`, text:`"${peak.season}" is your peak season — ${multiplier}x more demand than "${offpeak.season}". Plan procurement well in advance.` });
-    recommendations.push({ priority:'MEDIUM', icon:'📅', category:'Planning', action:`Build 45-60 days of safety stock before "${peak.season}" season to handle ${multiplier}x demand surge.` });
-    predictions.push({ label:`${peak.season} Season Demand`, icon:'🌡️', value:`${peak.units_sold} units`, change:`${multiplier}x peak`, color:'#f59e0b' });
+    insights.push({ type:'info', icon:'thermometer', title:`Peak Season: ${peak.season}`, text:`"${peak.season}" is your peak season — ${multiplier}x more demand than "${offpeak.season}". Plan procurement well in advance.` });
+    recommendations.push({ priority:'MEDIUM', icon:'calendar', category:'Planning', action:`Build 45-60 days of safety stock before "${peak.season}" season to handle ${multiplier}x demand surge.` });
+    predictions.push({ label:`${peak.season} Season Demand`, icon:'thermometer', value:`${peak.units_sold} units`, change:`${multiplier}x peak`, color:'#f59e0b' });
   }
 
   // 5 ── Star product
   if (topProds.length > 0) {
     const star = topProds[0];
-    insights.push({ type:'success', icon:'⭐', title:`Star Product: ${star.name}`, text:`"${star.name}" is your best seller with ${star.units_sold} units and ${fmt(star.revenue)} revenue.` });
-    recommendations.push({ priority:'HIGH', icon:'⭐', category:'Stock', action:`Keep "${star.name}" stocked at 2x normal levels. A stockout on your star product causes disproportionate revenue loss.` });
+    insights.push({ type:'success', icon:'star', title:`Star Product: ${star.name}`, text:`"${star.name}" is your best seller with ${star.units_sold} units and ${fmt(star.revenue)} revenue.` });
+    recommendations.push({ priority:'HIGH', icon:'star', category:'Stock', action:`Keep "${star.name}" stocked at 2x normal levels. A stockout on your star product causes disproportionate revenue loss.` });
   }
 
   // 6 ── Reorder investment
   if (reorder.length > 0) {
     const totalInvest = reorder.reduce((a,r) => a + (n(r.cost) * n(r.suggested_reorder_qty)), 0);
     const totalShortage = reorder.reduce((a,r) => a + n(r.shortage), 0);
-    recommendations.push({ priority:'HIGH', icon:'💵', category:'Finance', action:`Total reorder investment required: ${fmt(totalInvest)} to cover ${totalShortage} units shortage across ${reorder.length} products.` });
-    predictions.push({ label:'Required Reorder Budget', icon:'💸', value:fmt(totalInvest), change:`${reorder.length} products`, color:'#ef4444' });
+    recommendations.push({ priority:'HIGH', icon:'$', category:'Finance', action:`Total reorder investment required: ${fmt(totalInvest)} to cover ${totalShortage} units shortage across ${reorder.length} products.` });
+    predictions.push({ label:'Required Reorder Budget', icon:'down', value:fmt(totalInvest), change:`${reorder.length} products`, color:'#ef4444' });
   }
 
   // ── AI Score ──
@@ -242,18 +242,18 @@ export default function Forecast() {
       {/* ── HEADER ── */}
       <div style={s.header}>
         <div>
-          <h1 style={s.h1}>🔮 Demand Forecast & AI Intelligence</h1>
+          <h1 style={s.h1}>Demand Forecast & AI Intelligence</h1>
           <p style={s.sub}>Predictive analytics · Smart recommendations · Real-time insights</p>
         </div>
         <button onClick={runAnalysis} disabled={aiLoading} style={s.aiBtn}>
-          {aiLoading ? <><span style={s.btnSpinner}/> Analyzing...</> : '🤖 Run AI Analysis'}
+          {aiLoading ? <><span style={s.btnSpinner}/> Analyzing...</> : 'Run AI Analysis'}
         </button>
       </div>
 
       {/* ── ERROR BANNER ── */}
       {error && (
         <div style={s.errorBanner}>
-          <span>⚠️</span>
+          <span>!</span>
           <span style={{ color:'#fca5a5', fontSize:13 }}>{error}</span>
           <button onClick={() => window.location.reload()} style={s.retryBtn}>Retry</button>
         </div>
@@ -262,14 +262,14 @@ export default function Forecast() {
       {/* ── TOP KPI STRIP ── */}
       <div style={s.kpiStrip}>
         {[
-          { icon:'📦', label:'Need Reorder',    val:reorder.length,               color:'#ef4444' },
-          { icon:'🏪', label:'Total Products',  val:total,                         color:'#3b82f6' },
-          { icon:'✅', label:'Healthy Stock',   val:healthy,                       color:'#10b981' },
-          { icon:'⚠️', label:'Low Stock',       val:low,                           color:'#f59e0b' },
-          { icon:'🚨', label:'Out of Stock',    val:out,                           color:'#ef4444' },
-          { icon:'🏆', label:'Top Category',    val:bycat[0]?.category    || '—',  color:'#8b5cf6' },
-          { icon:'🌡️', label:'Peak Season',     val:byseason[0]?.season   || '—',  color:'#06b6d4' },
-          { icon:'📅', label:'Forecast Months', val:'3',                           color:'#f59e0b' },
+          { icon:'box', label:'Need Reorder',    val:reorder.length,               color:'#ef4444' },
+          { icon:'store', label:'Total Products',  val:total,                         color:'#3b82f6' },
+          { icon:'check', label:'Healthy Stock',   val:healthy,                       color:'#10b981' },
+          { icon:'warning', label:'Low Stock',       val:low,                           color:'#f59e0b' },
+          { icon:'alert', label:'Out of Stock',    val:out,                           color:'#ef4444' },
+          { icon:'trophy', label:'Top Category',    val:bycat[0]?.category    || '—',  color:'#8b5cf6' },
+          { icon:'thermometer', label:'Peak Season',     val:byseason[0]?.season   || '—',  color:'#06b6d4' },
+          { icon:'calendar', label:'Forecast Months', val:'3',                           color:'#f59e0b' },
         ].map(k => (
           <div key={k.label} style={s.kpiItem}>
             <span style={{ fontSize:18 }}>{k.icon}</span>
@@ -282,12 +282,12 @@ export default function Forecast() {
       {/* ── TABS ── */}
       <div style={s.tabs}>
         {[
-          ['overview', '📊 Overview'],
-          ['forecast', '🔮 Forecast Chart'],
-          ['reorder',  '📦 Reorder', reorder.length],
-          ['trends',   '📈 Trends'],
-          ['products', '🏆 Top Products'],
-          ['ai',       '🤖 AI Intelligence'],
+          ['overview', 'Overview'],
+          ['forecast', 'Forecast Chart'],
+          ['reorder',  'Reorder', reorder.length],
+          ['trends',   'Trends'],
+          ['products', 'Top Products'],
+          ['ai',       'AI Intelligence'],
         ].map(([id, label, count]) => (
           <button key={id} onClick={() => setActiveTab(id)}
             style={{ ...s.tab, ...(activeTab===id ? s.tabActive : {}) }}>
@@ -385,10 +385,10 @@ export default function Forecast() {
               <h3 style={s.chartTitle}>Stock Health Overview</h3>
               <div style={s.healthGrid}>
                 {[
-                  { label:'Healthy Stock', val:healthy, color:'#10b981', icon:'✅' },
-                  { label:'Low Stock',     val:low,     color:'#f59e0b', icon:'⚠️' },
-                  { label:'Out of Stock',  val:out,     color:'#ef4444', icon:'🚨' },
-                  { label:'Total Items',   val:total,   color:'#3b82f6', icon:'📦' },
+                  { label:'Healthy Stock', val:healthy, color:'#10b981', icon:'check' },
+                  { label:'Low Stock',     val:low,     color:'#f59e0b', icon:'warning' },
+                  { label:'Out of Stock',  val:out,     color:'#ef4444', icon:'alert' },
+                  { label:'Total Items',   val:total,   color:'#3b82f6', icon:'box' },
                 ].map(h => (
                   <div key={h.label} style={{ ...s.healthItem, border:`1px solid ${h.color}33` }}>
                     <span style={{ fontSize:24 }}>{h.icon}</span>
@@ -475,9 +475,9 @@ export default function Forecast() {
             </div>
           ) : (
             <div style={s.runAiHint}>
-              <span style={{ fontSize:20 }}>💡</span>
+              <span style={{ fontSize:20 }}>i</span>
               <span style={{ color:'#64748b', fontSize:13 }}>Run AI Analysis to see detailed predictions and recommendations</span>
-              <button onClick={runAnalysis} style={s.hintBtn}>🤖 Run Now</button>
+              <button onClick={runAnalysis} style={s.hintBtn}>Run Now</button>
             </div>
           )}
         </div>
@@ -487,16 +487,16 @@ export default function Forecast() {
       {activeTab === 'reorder' && (
         <div style={s.chartCard}>
           <div style={s.chartHeaderRow}>
-            <h3 style={s.chartTitle}>📦 Reorder Required — {reorder.length} Products</h3>
+            <h3 style={s.chartTitle}>Reorder Required — {reorder.length} Products</h3>
             {reorder.length > 0 && (
               <div style={s.reorderTotal}>
-                💵 Total Investment: <b style={{ color:'#ef4444' }}>{fmt(reorder.reduce((a,r)=>a+(n(r.cost)*n(r.suggested_reorder_qty)),0))}</b>
+                Total Investment: <b style={{ color:'#ef4444' }}>{fmt(reorder.reduce((a,r)=>a+(n(r.cost)*n(r.suggested_reorder_qty)),0))}</b>
               </div>
             )}
           </div>
           {reorder.length === 0 ? (
             <div style={s.emptyBox}>
-              <div style={{ fontSize:48, marginBottom:12 }}>✅</div>
+              <div style={{ fontSize:48, marginBottom:12 }}>check</div>
               <div style={{ color:'#10b981', fontSize:15, fontWeight:600 }}>All products are well stocked!</div>
               <div style={{ color:'#64748b', fontSize:12, marginTop:4 }}>No reorders needed at this time.</div>
             </div>
@@ -522,7 +522,7 @@ export default function Forecast() {
                       <td style={{ ...s.td, color:'#f1f5f9', fontWeight:600 }}>{fmt(n(item.cost)*n(item.suggested_reorder_qty))}</td>
                       <td style={s.td}>
                         <span style={{ ...s.statusBadge, background:n(item.stock_quantity)===0?'rgba(239,68,68,0.15)':'rgba(245,158,11,0.15)', color:n(item.stock_quantity)===0?'#ef4444':'#f59e0b' }}>
-                          {n(item.stock_quantity)===0 ? '🚨 Out' : '⚠️ Low'}
+                          {n(item.stock_quantity)===0 ? 'Out' : 'Low'}
                         </span>
                       </td>
                     </tr>
@@ -733,7 +733,7 @@ export default function Forecast() {
               {/* Predictions */}
               {aiResult.predictions.length > 0 && (
                 <div style={{ marginBottom:24 }}>
-                  <h3 style={s.sectionTitle}>🔮 AI Predictions</h3>
+                  <h3 style={s.sectionTitle}>AI Predictions</h3>
                   <div style={s.predGrid}>
                     {aiResult.predictions.map((p,i) => (
                       <div key={i} style={{ ...s.predCard, border:`1px solid ${p.color}33`, background:`${p.color}08` }}>
@@ -848,3 +848,9 @@ const s = {
   recCategory:{padding:'3px 10px',borderRadius:20,fontSize:11,fontWeight:600,flexShrink:0},
   recText:{fontSize:13,color:'#cbd5e1',lineHeight:1.5},
 };
+
+
+
+
+
+

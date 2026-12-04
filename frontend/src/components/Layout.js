@@ -1,5 +1,5 @@
 import {
-  AlertTriangle, BarChart3, Bell, Box, ChevronDown, CreditCard,
+  AlertTriangle, BarChart3, Bell, BookOpen, Box, ChevronDown, CreditCard,
   FileText, LayoutDashboard, LogOut, Menu, MessageCircle,
   MessageSquare, Package, Receipt, Settings, Ship, ShoppingCart,
   TrendingUp, Truck, UserCheck, Users, X
@@ -11,15 +11,15 @@ import API from '../utils/api';
 
 const navItems = [
   // Dashboard - All roles
-  { path: '/', icon: LayoutDashboard, label: 'Dashboard', roles: ['admin', 'staff', 'supplier', 'customer'] },
+  { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', roles: ['admin', 'staff', 'supplier', 'customer'] },
   
   // Inventory - All roles can view
   { path: '/inventory', icon: Package, label: 'Inventory', roles: ['admin', 'staff', 'supplier', 'customer'], children: [
-    { path: '/inventory/Bed', label: '🛏 Beds' },
-    { path: '/inventory/Chair', label: '🪑 Chairs' },
-    { path: '/inventory/Sofa', label: '🛋 Sofas' },
-    { path: '/inventory/Table', label: '🪵 Tables' },
-    { path: '/inventory/Desk', label: '🖥 Desks' },
+    { path: '/inventory/Bed', label: 'Beds' },
+    { path: '/inventory/Chair', label: 'Chairs' },
+    { path: '/inventory/Sofa', label: 'Sofas' },
+    { path: '/inventory/Table', label: 'Tables' },
+    { path: '/inventory/Desk', label: 'Desks' },
   ]},
   
   // Purchase Orders - All roles (Customer can create PO)
@@ -42,6 +42,9 @@ const navItems = [
   
   // Feedback - All roles
   { path: '/feedback', icon: MessageSquare, label: 'Feedback', roles: ['admin', 'staff', 'supplier', 'customer'] },
+
+  // Knowledge Base (RAG) - All roles can query; admin/staff manage
+  { path: '/knowledge', icon: BookOpen, label: 'Knowledge Base', roles: ['admin', 'staff', 'supplier', 'customer'] },
   
   // My Orders - All roles
   { path: '/my-orders', icon: Package, label: 'My Orders', roles: ['admin', 'staff', 'supplier', 'customer'] },
@@ -140,11 +143,11 @@ export default function Layout() {
     <div style={s.root}>
       <aside style={{ ...s.sidebar, width: sidebarOpen ? 260 : 72 }}>
         <div style={s.logoArea}>
-          <div style={s.logoIcon}>⛓</div>
+          <div style={s.logoIcon}><LayoutDashboard size={20} color="#fff" /></div>
           {sidebarOpen && (
             <div>
-              <div style={s.logoText}>SupplyChain</div>
-              <div style={s.logoSub}>Optimizer</div>
+              <div style={s.logoText}>NepalInventory</div>
+              <div style={s.logoSub}>Complete SAAS Platform</div>
             </div>
           )}
         </div>
@@ -176,10 +179,11 @@ export default function Layout() {
                   <NavLink to={item.path} end={item.path === '/'}
                     style={({ isActive }) => ({
                       ...s.navLink,
-                      background: isActive ? 'rgba(59,130,246,0.15)' : 'transparent',
-                      color: isActive ? '#60a5fa' : '#94a3b8',
+                      background: isActive ? 'linear-gradient(90deg,rgba(59,130,246,0.18),rgba(139,92,246,0.1))' : 'transparent',
+                      color: isActive ? '#60a5fa' : '#64748b',
+                      borderLeft: isActive ? '2px solid #3b82f6' : '2px solid transparent',
                     })}>
-                    <item.icon size={20} style={s.navIcon} />
+                    <item.icon size={18} style={s.navIcon} />
                     {sidebarOpen && <span style={s.navLabel}>{item.label}</span>}
                     {item.path === '/notifications' && unreadCount > 0 && (
                       <span style={s.badge}>{unreadCount}</span>
@@ -214,8 +218,8 @@ export default function Layout() {
 
         {lowStockCount > 0 && sidebarOpen && (
           <div style={s.alertBox}>
-            <AlertTriangle size={16} color="#fbbf24" />
-            <span style={{ fontSize: 12, color: '#fbbf24' }}>{lowStockCount} Low Stock Items</span>
+            <AlertTriangle size={16} color="#d97706" />
+            <span style={{ fontSize: 12, color: '#92400e', fontWeight: 600 }}>{lowStockCount} Low Stock Items</span>
           </div>
         )}
 
@@ -325,44 +329,44 @@ export default function Layout() {
 }
 
 const s = {
-  root: { display: 'flex', height: '100vh', background: '#0f172a', color: '#f1f5f9', fontFamily: 'Inter,sans-serif', overflow: 'hidden' },
-  sidebar: { background: '#1e293b', borderRight: '1px solid #334155', display: 'flex', flexDirection: 'column', transition: 'width 0.3s', flexShrink: 0, overflow: 'hidden' },
-  logoArea: { display: 'flex', alignItems: 'center', gap: 12, padding: '20px 16px', borderBottom: '1px solid #334155' },
-  logoIcon: { fontSize: 28, flexShrink: 0 },
-  logoText: { fontSize: 15, fontWeight: 700, color: '#f1f5f9' },
-  logoSub: { fontSize: 11, color: '#64748b' },
-  nav: { flex: 1, overflowY: 'auto', padding: '8px 8px', display: 'flex', flexDirection: 'column', gap: 2 },
-  navBtn: { display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 8, border: 'none', background: 'transparent', color: '#94a3b8', cursor: 'pointer', width: '100%', textAlign: 'left' },
-  navLink: { display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 8, textDecoration: 'none', transition: '0.15s', position: 'relative' },
+  root: { display: 'flex', height: '100vh', background: '#f8fafc', color: '#0f172a', fontFamily: "'Inter', -apple-system, sans-serif", overflow: 'hidden' },
+  sidebar: { background: '#ffffff', borderRight: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', transition: 'width 0.3s cubic-bezier(0.4,0,0.2,1)', flexShrink: 0, overflow: 'hidden' },
+  logoArea: { display: 'flex', alignItems: 'center', gap: 12, padding: '20px 16px', borderBottom: '1px solid #e2e8f0' },
+  logoIcon: { flexShrink: 0, background: '#2563eb', borderRadius: 4, width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' },
+  logoText: { fontSize: 14, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.3px' },
+  logoSub: { fontSize: 9, color: '#2563eb', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginTop: 1 },
+  nav: { flex: 1, overflowY: 'auto', padding: '10px 8px', display: 'flex', flexDirection: 'column', gap: 2, scrollbarWidth: 'none' },
+  navBtn: { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 6, border: 'none', background: 'transparent', color: '#64748b', cursor: 'pointer', width: '100%', textAlign: 'left', transition: 'color 0.15s, background 0.15s' },
+  navLink: { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 6, textDecoration: 'none', transition: 'all 0.15s', position: 'relative' },
   navIcon: { flexShrink: 0 },
-  navLabel: { fontSize: 14, fontWeight: 500 },
+  navLabel: { fontSize: 13, fontWeight: 600 },
   subNav: { paddingLeft: 40, display: 'flex', flexDirection: 'column', gap: 1, marginTop: 2 },
-  subLink: { display: 'block', padding: '6px 12px', borderRadius: 6, textDecoration: 'none', fontSize: 13, transition: '0.15s' },
-  badge: { marginLeft: 'auto', background: '#ef4444', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, fontWeight: 700 },
-  alertBox: { display: 'flex', alignItems: 'center', gap: 8, margin: '8px 12px', padding: '8px 12px', background: 'rgba(251,191,36,0.1)', borderRadius: 8, border: '1px solid rgba(251,191,36,0.2)' },
-  userArea: { display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderTop: '1px solid #334155', background: '#0f172a' },
-  userAvatar: { width: 34, height: 34, borderRadius: '50%', background: 'linear-gradient(135deg,#3b82f6,#8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700, flexShrink: 0, color: '#fff' },
-  userName: { fontSize: 13, fontWeight: 600, color: '#f1f5f9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  userRole: { fontSize: 11, color: '#64748b', textTransform: 'capitalize' },
-  logoutBtn: { background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', padding: 4, display: 'flex', alignItems: 'center' },
+  subLink: { display: 'block', padding: '6px 12px', borderRadius: 4, textDecoration: 'none', fontSize: 12, transition: '0.15s', fontWeight: 500 },
+  badge: { marginLeft: 'auto', background: '#dc2626', color: '#fff', borderRadius: 4, padding: '2px 6px', fontSize: 10, fontWeight: 700 },
+  alertBox: { display: 'flex', alignItems: 'center', gap: 8, margin: '8px 12px', padding: '8px 12px', background: '#fffbeb', borderRadius: 4, border: '1px solid #fef3c7' },
+  userArea: { display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderTop: '1px solid #e2e8f0', background: '#f8fafc' },
+  userAvatar: { width: 30, height: 30, borderRadius: 4, background: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, flexShrink: 0, color: '#fff' },
+  userName: { fontSize: 13, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  userRole: { fontSize: 10, color: '#64748b', textTransform: 'uppercase', marginTop: 1, fontWeight: 700 },
+  logoutBtn: { background: 'transparent', border: 'none', color: '#475569', cursor: 'pointer', padding: 4, display: 'flex', alignItems: 'center', borderRadius: 4, transition: 'color 0.15s' },
   main: { flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' },
-  topbar: { height: 56, background: '#1e293b', borderBottom: '1px solid #334155', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', flexShrink: 0 },
-  menuBtn: { background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4, display: 'flex' },
-  topbarRight: { display: 'flex', alignItems: 'center', gap: 16 },
-  topbarLink: { position: 'relative', color: '#94a3b8', display: 'flex', alignItems: 'center' },
-  bellBtn: { position: 'relative', color: '#94a3b8', display: 'flex', alignItems: 'center' },
-  bellBadge: { position: 'absolute', top: -6, right: -6, background: '#ef4444', color: '#fff', borderRadius: 10, padding: '1px 5px', fontSize: 10, fontWeight: 700 },
-  topbarUserBox: { display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', padding: '4px 8px', borderRadius: 8, transition: 'background 0.15s', userSelect: 'none' },
-  topbarAvatar: { width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(135deg,#3b82f6,#8b5cf6)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: '#fff', flexShrink: 0 },
-  topbarUser: { fontSize: 13, color: '#cbd5e1', whiteSpace: 'nowrap' },
-  dropdown: { position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: 240, background: '#1e293b', border: '1px solid #334155', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,0.4)', zIndex: 9999, overflow: 'hidden' },
-  dropdownHeader: { display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', background: '#0f172a' },
-  dropdownAvatar: { width: 42, height: 42, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: '#fff', flexShrink: 0 },
-  dropdownName: { fontSize: 14, fontWeight: 600, color: '#f1f5f9' },
+  topbar: { height: 58, background: '#ffffff', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 28px', flexShrink: 0 },
+  menuBtn: { background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', padding: 6, display: 'flex', borderRadius: 8, transition: 'color 0.15s, background 0.15s' },
+  topbarRight: { display: 'flex', alignItems: 'center', gap: 12 },
+  topbarLink: { position: 'relative', color: '#64748b', display: 'flex', alignItems: 'center', padding: 6, borderRadius: 8, transition: 'color 0.15s, background 0.15s' },
+  bellBtn: { position: 'relative', color: '#64748b', display: 'flex', alignItems: 'center', padding: 6, borderRadius: 8, transition: 'color 0.15s' },
+  bellBadge: { position: 'absolute', top: -4, right: -4, background: '#ef4444', color: '#fff', borderRadius: 10, padding: '1px 5px', fontSize: 9, fontWeight: 700, border: '2px solid #ffffff' },
+  topbarUserBox: { display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', padding: '5px 10px', borderRadius: 10, transition: 'background 0.15s', userSelect: 'none', border: '1px solid #e2e8f0' },
+  topbarAvatar: { width: 30, height: 30, borderRadius: '50%', background: 'linear-gradient(135deg,#2563eb,#4f46e5)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800, color: '#fff', flexShrink: 0 },
+  topbarUser: { fontSize: 13, color: '#334155', whiteSpace: 'nowrap', fontWeight: 600 },
+  dropdown: { position: 'absolute', top: 'calc(100% + 10px)', right: 0, width: 250, background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, boxShadow: '0 10px 40px rgba(0,0,0,0.08)', zIndex: 9999, overflow: 'hidden' },
+  dropdownHeader: { display: 'flex', alignItems: 'center', gap: 12, padding: '16px 16px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' },
+  dropdownAvatar: { width: 44, height: 44, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: 800, color: '#fff', flexShrink: 0, background: 'linear-gradient(135deg,#2563eb,#4f46e5)' },
+  dropdownName: { fontSize: 14, fontWeight: 700, color: '#0f172a' },
   dropdownEmail: { fontSize: 11, color: '#64748b', marginTop: 2 },
-  dropdownRoleBadge: { display: 'inline-block', fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 20, marginTop: 4 },
-  dropdownDivider: { height: 1, background: '#334155' },
-  dropdownItem: { display: 'flex', alignItems: 'center', gap: 10, padding: '11px 16px', color: '#cbd5e1', textDecoration: 'none', fontSize: 14, cursor: 'pointer', transition: 'background 0.12s', background: 'transparent', width: '100%', border: 'none', textAlign: 'left' },
-  dropdownLogout: { display: 'flex', alignItems: 'center', gap: 10, padding: '11px 16px', color: '#ef4444', fontSize: 14, cursor: 'pointer', background: 'transparent', border: 'none', width: '100%', textAlign: 'left', transition: 'background 0.12s' },
-  content: { flex: 1, overflowY: 'auto', padding: 24 },
+  dropdownRoleBadge: { display: 'inline-block', fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4, marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.4px' },
+  dropdownDivider: { height: 1, background: '#e2e8f0' },
+  dropdownItem: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', color: '#475569', textDecoration: 'none', fontSize: 13, cursor: 'pointer', transition: 'background 0.12s, color 0.12s', background: 'transparent', width: '100%', border: 'none', textAlign: 'left', fontWeight: 500 },
+  dropdownLogout: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', color: '#dc2626', fontSize: 13, cursor: 'pointer', background: 'transparent', border: 'none', width: '100%', textAlign: 'left', transition: 'background 0.12s', fontWeight: 600 },
+  content: { flex: 1, overflowY: 'auto', padding: 20, background: '#f8fafc' },
 };

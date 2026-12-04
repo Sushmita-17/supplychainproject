@@ -66,7 +66,7 @@ def import_furniture_data():
                 print(f"  Row {i+1} error: {e}")
                 continue
 
-    print(f"\n✅ Done!")
+    print(f"\nDone!")
     print(f"   Inserted : {inserted}")
     print(f"   Skipped  : {skipped}")
     print(f"   Errors   : {errors}")

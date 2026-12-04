@@ -79,13 +79,11 @@ function OrderDetail({ order, onClose, onStatusChange }) {
       `Order #${order.id}`,
       `Date: ${new Date(order.created_at || Date.now()).toLocaleString()}`,
       `Type: ${order.order_type}`,
-      '',
       '--- Customer ---',
       `Name:    ${order.customer_name}`,
       `Email:   ${order.customer_email || 'N/A'}`,
       `Phone:   ${order.customer_phone || 'N/A'}`,
       `Address: ${order.customer_address || 'N/A'}`,
-      '',
       '--- Items ---',
       `Product:  ${order.product_name || order.product_id}`,
       `Quantity: ${order.quantity}`,
@@ -94,11 +92,10 @@ function OrderDetail({ order, onClose, onStatusChange }) {
       `Discount (${order.discount}%): -$${discount.toFixed(2)}`,
       `VAT (13%):  $${vat.toFixed(2)}`,
       `TOTAL:      $${total.toFixed(2)}`,
-      '',
       '--- Payment ---',
       `Method: ${order.payment_method}`,
       `Status: ${order.payment_status}`,
-      '',
+      '--- Notes ---',
       `Notes: ${order.notes || 'N/A'}`,
     ].join('\n');
 
@@ -131,7 +128,7 @@ function OrderDetail({ order, onClose, onStatusChange }) {
         {/* Left */}
         <div>
           <div style={s.detailSection}>
-            <div style={s.detailSectionTitle}>📋 Order Info</div>
+            <div style={s.detailSectionTitle}>Order Info</div>
             {[['Order ID', `#${order.id}`], ['Type', order.order_type], ['Status', ''], ['Created', new Date(order.created_at || Date.now()).toLocaleString()], ['Delivery', order.delivery_date ? new Date(order.delivery_date).toLocaleDateString() : 'N/A']].map(([l, v]) => (
               <div key={l} style={s.detailRow}>
                 <span style={s.detailLabel}>{l}</span>
@@ -141,7 +138,7 @@ function OrderDetail({ order, onClose, onStatusChange }) {
           </div>
 
           <div style={s.detailSection}>
-            <div style={s.detailSectionTitle}>👤 Customer</div>
+            <div style={s.detailSectionTitle}>Customer</div>
             {[['Name', order.customer_name], ['Email', order.customer_email || 'N/A'], ['Phone', order.customer_phone || 'N/A'], ['Address', order.customer_address || 'N/A']].map(([l, v]) => (
               <div key={l} style={s.detailRow}>
                 <span style={s.detailLabel}>{l}</span>
@@ -154,7 +151,7 @@ function OrderDetail({ order, onClose, onStatusChange }) {
         {/* Right */}
         <div>
           <div style={s.detailSection}>
-            <div style={s.detailSectionTitle}>📦 Product</div>
+            <div style={s.detailSectionTitle}>Product</div>
             {[['Product', order.product_name || `ID: ${order.product_id}`], ['Category', order.category || 'N/A'], ['Quantity', order.quantity], ['Unit Price', `$${Number(order.unit_price).toFixed(2)}`]].map(([l, v]) => (
               <div key={l} style={s.detailRow}>
                 <span style={s.detailLabel}>{l}</span>
@@ -344,19 +341,19 @@ export default function Orders() {
       {/* ── KPI cards ── */}
       <div style={s.kpiGrid}>
         <div style={{ ...s.kpiCard, borderTop: '3px solid #3b82f6' }}>
-          <div style={s.kpiVal}>📋 {orders.length}</div>
+          <div style={s.kpiVal}>{orders.length}</div>
           <div style={s.kpiLabel}>Total Orders</div>
         </div>
         <div style={{ ...s.kpiCard, borderTop: '3px solid #f59e0b' }}>
-          <div style={{ ...s.kpiVal, color: '#f59e0b' }}>⏳ {countByStatus.Pending || 0}</div>
+          <div style={{ ...s.kpiVal, color: '#f59e0b' }}>{countByStatus.Pending || 0}</div>
           <div style={s.kpiLabel}>Pending</div>
         </div>
         <div style={{ ...s.kpiCard, borderTop: '3px solid #10b981' }}>
-          <div style={{ ...s.kpiVal, color: '#10b981' }}>✅ {countByStatus.Delivered || 0}</div>
+          <div style={{ ...s.kpiVal, color: '#10b981' }}>{countByStatus.Delivered || 0}</div>
           <div style={s.kpiLabel}>Delivered</div>
         </div>
         <div style={{ ...s.kpiCard, borderTop: '3px solid #ef4444' }}>
-          <div style={{ ...s.kpiVal, color: '#ef4444' }}>❌ {countByStatus.Cancelled || 0}</div>
+          <div style={{ ...s.kpiVal, color: '#ef4444' }}>{countByStatus.Cancelled || 0}</div>
           <div style={s.kpiLabel}>Cancelled</div>
         </div>
         <div style={{ ...s.kpiCard, borderTop: '3px solid #10b981' }}>
@@ -491,7 +488,7 @@ export default function Orders() {
             </div>
 
             {/* Customer info */}
-            <div style={s.sectionHead}>👤 Customer Details</div>
+            <div style={s.sectionHead}>Customer Details</div>
             <div style={s.formGrid}>
               <div style={s.field}>
                 <label style={s.label}>Customer Name *</label>
@@ -512,7 +509,7 @@ export default function Orders() {
             </div>
 
             {/* Product */}
-            <div style={s.sectionHead}>📦 Product Details</div>
+            <div style={s.sectionHead}>Product Details</div>
             <div style={s.field}>
               <label style={s.label}>Product *</label>
               <select style={s.input} required value={form.product_id} onChange={handleProductChange}>
@@ -553,7 +550,7 @@ export default function Orders() {
             )}
 
             {/* Payment */}
-            <div style={s.sectionHead}>💳 Payment</div>
+            <div style={s.sectionHead}>Payment</div>
             <div style={s.formRow}>
               <div style={s.field}>
                 <label style={s.label}>Payment Method</label>
@@ -666,3 +663,5 @@ const s = {
 
   modalFooter: { display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20, paddingTop: 16, borderTop: '1px solid #334155' },
 };
+
+

@@ -2,10 +2,11 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, useNavigate } from 'react-router-dom';
 import API from '../utils/api';
+import { LayoutDashboard, AlertTriangle } from 'lucide-react';
 
 export default function Register() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ username:'', email:'', password:'', full_name:'', role:'customer' });
+  const [form, setForm] = useState({ username:'', email:'', password:'', full_name:'', role:'customer', customer_type:'retailer', company_name:'' });
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -38,7 +39,13 @@ export default function Register() {
   return (
     <div style={s.page}>
       <div style={s.card}>
-        <div style={s.logo}>⛓</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24, justifyContent: 'center' }}>
+          <LayoutDashboard size={28} color="#2563eb" />
+          <div style={{ textAlign: 'left' }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.3px', lineHeight: 1.2 }}>SupplyChain OS</div>
+            <div style={{ fontSize: 9, color: '#64748b', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Enterprise Resource Platform</div>
+          </div>
+        </div>
         <h1 style={s.title}>Create Account</h1>
         <p style={s.sub}>Supply Chain Optimizer</p>
 
@@ -46,7 +53,8 @@ export default function Register() {
 
           {errorMsg && (
             <div style={s.errorBox}>
-              ⚠️ {errorMsg}
+              <AlertTriangle size={16} color="#ffffff" style={{ marginRight: 6 }} />
+              {errorMsg}
             </div>
           )}
           
@@ -132,6 +140,33 @@ export default function Register() {
             </select>
           </div>
 
+          {form.role === 'customer' && (
+            <>
+              <div style={s.field}>
+                <label style={s.label}>Customer Type</label>
+                <select style={s.input} value={form.customer_type || 'retailer'} onChange={e => setForm({...form, customer_type:e.target.value})}>
+                  <option value="retailer">Retailer (Company)</option>
+                  <option value="wholesaler">Wholesaler (Company)</option>
+                  <option value="public">Public Customer (Individual)</option>
+                </select>
+              </div>
+
+              {(form.customer_type === 'retailer' || form.customer_type === 'wholesaler') && (
+                <div style={s.field}>
+                  <label style={s.label}>Company Name</label>
+                  <input
+                    style={s.input}
+                    type="text"
+                    required
+                    value={form.company_name || ''}
+                    onChange={e => setForm({...form, company_name:e.target.value})}
+                    placeholder="Enter company name"
+                  />
+                </div>
+              )}
+            </>
+          )}
+
           <button style={{ ...s.btn, opacity:loading?0.7:1 }} disabled={loading}>
             {loading ? 'Registering...' : 'Register'}
           </button>
@@ -146,17 +181,17 @@ export default function Register() {
 }
 
 const s = {
-  page:{minHeight:'100vh',background:'#0f172a',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'Inter,sans-serif'},
-  card:{background:'#1e293b',borderRadius:16,border:'1px solid #334155',padding:'40px 36px',width:'100%',maxWidth:400,textAlign:'center'},
+  page:{minHeight:'100vh',background:'#f8fafc',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:"'Inter', -apple-system, sans-serif"},
+  card:{background:'#ffffff',borderRadius:8,border:'1px solid #e2e8f0',padding:'40px 36px',width:'100%',maxWidth:440,textAlign:'center',boxShadow: '0 10px 40px rgba(0,0,0,0.05)'},
   logo:{fontSize:48,marginBottom:8},
-  title:{fontSize:22,fontWeight:700,color:'#f1f5f9',margin:'0 0 4px'},
+  title:{fontSize:22,fontWeight:700,color:'#0f172a',margin:'0 0 4px'},
   sub:{color:'#64748b',fontSize:14,margin:'0 0 28px'},
   form:{display:'flex',flexDirection:'column',gap:16,textAlign:'left'},
   field:{display:'flex',flexDirection:'column',gap:6},
-  label:{fontSize:13,fontWeight:500,color:'#94a3b8'},
-  input:{padding:'10px 14px',borderRadius:8,border:'1px solid #334155',background:'#0f172a',color:'#f1f5f9',fontSize:14,outline:'none'},
-  btn:{padding:'11px',borderRadius:8,border:'none',background:'linear-gradient(135deg,#3b82f6,#8b5cf6)',color:'#fff',fontSize:15,fontWeight:600,cursor:'pointer',marginTop:4},
+  label:{fontSize:13,fontWeight:500,color:'#64748b'},
+  input:{padding:'10px 14px',borderRadius:6,border:'1.5px solid #cbd5e1',background:'#ffffff',color:'#0f172a',fontSize:14,outline:'none'},
+  btn:{padding:'12px',borderRadius:6,border:'none',background:'linear-gradient(135deg,#2563eb,#4f46e5)',color:'#fff',fontSize:15,fontWeight:700,cursor:'pointer',marginTop:4},
   link:{fontSize:13,color:'#64748b',marginTop:16},
-  errorBox:{background:'#dc2626',color:'#ffffff',padding:'12px',borderRadius:'8px',fontSize:'14px',textAlign:'center',marginBottom:'16px'},
+  errorBox:{background:'#dc2626',color:'#ffffff',padding:'12px',borderRadius:'6px',fontSize:'14px',textAlign:'center',marginBottom:'16px',display:'flex',alignItems:'center',justifyContent:'center'},
   eyeIcon:{position:'absolute',right:12,top:'50%',transform:'translateY(-50%)',cursor:'pointer',width:18,height:18,display:'flex',alignItems:'center',justifyContent:'center'}
 };

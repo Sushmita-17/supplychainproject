@@ -17,7 +17,7 @@ export default function Settings() {
   const token = localStorage.getItem('token');
   const headers = { Authorization: `Bearer ${token}` };
 
-  // ✅ Pull real user data from AuthContext
+  // Pull real user data from AuthContext
   const userName  = user?.username || user?.full_name || 'User';
   const userEmail = user?.email || '';
   const userRole  = user?.role || 'staff';
@@ -91,11 +91,11 @@ export default function Settings() {
   };
 
   const tabs = [
-    { id: 'profile',       label: 'Profile',       icon: '👤' },
-    { id: 'password',      label: 'Password',      icon: '🔒' },
-    { id: 'preferences',   label: 'Preferences',   icon: '⚙️' },
-    { id: 'notifications', label: 'Notifications', icon: '🔔' },
-    { id: 'about',         label: 'About',         icon: 'ℹ️' },
+    { id: 'profile',       label: 'Profile',       icon: 'user' },
+    { id: 'password',      label: 'Password',      icon: 'lock' },
+    { id: 'preferences',   label: 'Preferences',   icon: 'settings' },
+    { id: 'notifications', label: 'Notifications', icon: 'bell' },
+    { id: 'about',         label: 'About',         icon: 'info' },
   ];
 
   return (
@@ -224,25 +224,25 @@ export default function Settings() {
           {activeTab === 'preferences' && (
             <Section title="System Preferences">
               <div style={s.prefGrid}>
-                <PrefCard label="🎨 Theme">
+                <PrefCard label="Theme">
                   <ToggleRow
-                    options={[{ label: '☀️ Light', val: 'light' }, { label: '🌙 Dark', val: 'dark' }]}
+                    options={[{ label: 'Light', val: 'light' }, { label: 'Dark', val: 'dark' }]}
                     value={settings.theme}
                     onChange={v => setSettings({ ...settings, theme: v })}
                   />
                 </PrefCard>
-                <PrefCard label="📐 View">
+                <PrefCard label="View">
                   <ToggleRow
                     options={[{ label: 'Comfortable', val: false }, { label: 'Compact', val: true }]}
                     value={settings.compact_view}
                     onChange={v => setSettings({ ...settings, compact_view: v })}
                   />
                 </PrefCard>
-                {[
-                  { label: '💰 Currency', key: 'currency', opts: [['NPR','🇳🇵 NPR'],['USD','🇺🇸 USD'],['INR','🇮🇳 INR'],['EUR','🇪🇺 EUR'],['GBP','🇬🇧 GBP']] },
-                  { label: '🌐 Language', key: 'language', opts: [['english','🇬🇧 English'],['nepali','🇳🇵 Nepali']] },
-                  { label: '📅 Date Format', key: 'date_format', opts: [['DD/MM/YYYY','DD/MM/YYYY'],['MM/DD/YYYY','MM/DD/YYYY'],['YYYY-MM-DD','YYYY-MM-DD']] },
-                  { label: '🕐 Timezone', key: 'timezone', opts: [['Asia/Kathmandu','🇳🇵 Kathmandu'],['Asia/Kolkata','🇮🇳 Kolkata'],['Europe/London','🇬🇧 London'],['America/New_York','🇺🇸 New York']] },
+                {[/* eslint-disable indent */
+                  { label: 'Currency', key: 'currency', opts: [['NPR','NPR'],['USD','USD'],['INR','INR'],['EUR','EUR'],['GBP','GBP']] },
+                  { label: 'Language', key: 'language', opts: [['english','English'],['nepali','Nepali']] },
+                  { label: 'Date Format', key: 'date_format', opts: [['DD/MM/YYYY','DD/MM/YYYY'],['MM/DD/YYYY','MM/DD/YYYY'],['YYYY-MM-DD','YYYY-MM-DD']] },
+                  { label: 'Timezone', key: 'timezone', opts: [['Asia/Kathmandu','Kathmandu'],['Asia/Kolkata','Kolkata'],['Europe/London','London'],['America/New_York','New York']] },
                 ].map(({ label, key, opts }) => (
                   <PrefCard key={key} label={label}>
                     <select value={settings[key]} onChange={e => setSettings({ ...settings, [key]: e.target.value })} style={s.select}>
@@ -260,9 +260,9 @@ export default function Settings() {
             <Section title="Notification Settings">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
                 {[
-                  { key: 'notifications_enabled', icon: '🔔', label: 'In-app Notifications', desc: 'Receive alerts inside the app' },
-                  { key: 'email_alerts',           icon: '📧', label: 'Email Alerts',         desc: 'Get critical alerts via email' },
-                  { key: 'low_stock_alerts',       icon: '⚠️', label: 'Low Stock Alerts',     desc: 'Alert when products run low' },
+                  { key: 'notifications_enabled', icon: 'bell', label: 'In-app Notifications', desc: 'Receive alerts inside the app' },
+                  { key: 'email_alerts',           icon: 'chart', label: 'Email Alerts',         desc: 'Get critical alerts via email' },
+                  { key: 'low_stock_alerts',       icon: 'warning', label: 'Low Stock Alerts',     desc: 'Alert when products run low' },
                 ].map(({ key, icon, label, desc }) => (
                   <div key={key} style={s.notifRow}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -290,7 +290,7 @@ export default function Settings() {
             <Section title="About System">
               <div style={s.aboutCard}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '20px 24px', borderBottom: '1px solid #334155' }}>
-                  <span style={{ fontSize: 48 }}>⛓️</span>
+                  <span style={{ fontSize: 48 }}>chain</span>
                   <div>
                     <div style={{ fontSize: 18, fontWeight: 700, color: '#f1f5f9' }}>Supply Chain Optimization System</div>
                     <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Version 2.0.0 · Build 2025.04</div>
@@ -364,7 +364,7 @@ const SaveBtn = ({ onClick, loading, label, danger }) => (
     fontWeight: 600, fontSize: 14, color: '#fff', marginTop: 8,
     background: danger ? 'linear-gradient(135deg,#ef4444,#dc2626)' : 'linear-gradient(135deg,#6366f1,#8b5cf6)',
   }}>
-    {loading ? '⏳ Saving...' : `💾 ${label}`}
+    {loading ? 'Saving...' : `Save ${label}`}
   </button>
 );
 

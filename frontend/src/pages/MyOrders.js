@@ -2,65 +2,42 @@
 import { ArrowLeft, Calendar, CheckCircle, Clock, DollarSign, Eye, Package, Truck, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
 import API from '../utils/api';
 
 export default function MyOrders() {
-  const { user } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showModal, setShowModal] = useState(false);
 
   useEffect(() => {
-    fetchOrders();
+    let active = true;
+    API.get('/orders')
+      .then(response => {
+        if (!active) return;
+        const records = Array.isArray(response.data?.items)
+          ? response.data.items
+          : Array.isArray(response.data) ? response.data : [];
+        setOrders(records.map(order => ({
+          ...order,
+          date: order.date || order.order_date || order.created_at,
+          total_amount: Number(order.total_amount) || 0,
+          items: Array.isArray(order.items) ? order.items : order.product_name ? [{
+            name: order.product_name,
+            quantity: order.quantity,
+            price: order.unit_price || order.price,
+          }] : [],
+        })));
+      })
+      .catch(requestError => {
+        if (active) setError(requestError.response?.data?.error || 'Could not load your orders.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
-
-  const fetchOrders = async () => {
-    try {
-      const res = await API.get('/sales?customer=true');
-      const ordersData = res.data.orders || res.data || [];
-      setOrders(ordersData);
-    } catch (error) {
-      console.error('Error fetching orders:', error);
-      // Fallback to mock data for testing
-      setOrders([
-        {
-          id: 1,
-          order_number: 'ORD-001',
-          date: '2025-04-15',
-          total_amount: 245.50,
-          status: 'Delivered',
-          items: [
-            { name: 'Office Chair', quantity: 2, price: 75.00, total: 150.00 },
-            { name: 'Desk Mat', quantity: 1, price: 45.50, total: 45.50 }
-          ]
-        },
-        {
-          id: 2,
-          order_number: 'ORD-002',
-          date: '2025-04-10',
-          total_amount: 89.99,
-          status: 'Shipped',
-          items: [
-            { name: 'Table Lamp', quantity: 1, price: 89.99, total: 89.99 }
-          ]
-        },
-        {
-          id: 3,
-          order_number: 'ORD-003',
-          date: '2025-04-05',
-          total_amount: 199.99,
-          status: 'Processing',
-          items: [
-            { name: 'Bookshelf', quantity: 1, price: 199.99, total: 199.99 }
-          ]
-        }
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const getStatusIcon = (status) => {
     switch (status?.toLowerCase()) {
@@ -152,25 +129,27 @@ export default function MyOrders() {
         </Link>
       </div>
 
+      {error && <div role="alert" style={{ padding: 12, marginBottom: 16, color: '#b91c1c', background: '#fef2f2', borderRadius: 6 }}>{error}</div>}
+
       {/* Order Statistics */}
       <div style={styles.statsGrid}>
         <div style={styles.statCard}>
-          <div style={styles.statIcon}>📦</div>
+          <div style={styles.statIcon}>box</div>
           <div style={styles.statValue}>{totalOrders}</div>
           <div style={styles.statLabel}>Total Orders</div>
         </div>
         <div style={styles.statCard}>
-          <div style={styles.statIcon}>💰</div>
+          <div style={styles.statIcon}>dollar</div>
           <div style={styles.statValue}>{formatPrice(totalSpent)}</div>
           <div style={styles.statLabel}>Total Spent</div>
         </div>
         <div style={styles.statCard}>
-          <div style={styles.statIcon}>✅</div>
+          <div style={styles.statIcon}>check</div>
           <div style={styles.statValue}>{deliveredCount}</div>
           <div style={styles.statLabel}>Delivered</div>
         </div>
         <div style={styles.statCard}>
-          <div style={styles.statIcon}>⏳</div>
+          <div style={styles.statIcon}>clock</div>
           <div style={styles.statValue}>{processingCount}</div>
           <div style={styles.statLabel}>In Progress</div>
         </div>
@@ -183,7 +162,7 @@ export default function MyOrders() {
         <div style={styles.emptyState}>
           <Package size={64} color="#64748b" />
           <p>You haven't placed any orders yet</p>
-          <Link to="/products" style={styles.shopBtn}>Start Shopping</Link>
+          <Link to="/inventory" style={styles.shopBtn}>Browse Inventory</Link>
         </div>
       ) : (
         <div style={styles.ordersList}>
@@ -659,3 +638,5 @@ const styles = {
     fontSize: '14px'
   }
 };
+
+

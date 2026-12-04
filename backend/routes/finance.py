@@ -3,11 +3,11 @@ import json
 import csv
 import io
 from db import query
-from finance_ai import analyze_finance
+from finance_ai import MODEL_NAME, analyze_finance, build_verified_analysis
 
 finance_bp = Blueprint('finance', __name__)
 
-DEFAULT_MODEL = "gemma3:1b"
+DEFAULT_MODEL = MODEL_NAME
 
 
 def safe_float(val):
@@ -147,9 +147,6 @@ def calculate_health_score(totals):
 @finance_bp.route("/ai-analysis", methods=["POST"])
 def ai_analysis():
     try:
-        body  = request.get_json() or {}
-        model = body.get('model') or DEFAULT_MODEL
-
         # Always fetch fresh accurate data from DB — ignore frontend payload
         db_data      = get_financial_data()
         totals       = db_data.get('totals') or {}
@@ -217,11 +214,14 @@ def ai_analysis():
             ],
         }
 
-        analysis_text = analyze_finance(ai_data)
+        verified_analysis = build_verified_analysis(ai_data)
+        ai_commentary = analyze_finance(ai_data)
 
         return jsonify({
             "success":      True,
-            "analysis":     analysis_text,
+            "model":        DEFAULT_MODEL,
+            "analysis":     verified_analysis,
+            "ai_commentary": ai_commentary,
             "health_score": health_score,   # always from DB calculation
             "data":         ai_data,
         })
@@ -268,6 +268,7 @@ def summary():
             "totals":        totals,
             "revenue_trend": trend,
             "top_products":  top_products,
+            "analysis_model": DEFAULT_MODEL,
         }))
 
     except Exception as e:

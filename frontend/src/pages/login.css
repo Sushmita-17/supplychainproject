@@ -6,7 +6,7 @@ box-sizing: border-box;
 
 body {
 font-family: 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+background: #f8fafc;
 min-height: 100vh;
 display: flex;
 justify-content: center;
@@ -85,8 +85,8 @@ padding: 20px;
 }
 
 .form-group input:focus {
-  border-color: #667eea;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
   outline: none;
   background-color: white;
 }
@@ -100,7 +100,7 @@ padding: 20px;
   padding: 16px 20px;
   border: none;
   border-radius: 10px;
-  background: linear-gradient(to right, #667eea, #764ba2);
+  background: #2563eb;
   color: #ffffff;
   font-size: 17px;
   font-weight: 600;
@@ -112,9 +112,9 @@ padding: 20px;
 }
 
 .register-btn:hover {
-  background: linear-gradient(to right, #5a67d8, #6b46c1);
+  background: #1d4ed8;
   transform: translateY(-2px);
-  box-shadow: 0 7px 20px rgba(102, 126, 234, 0.4);
+  box-shadow: 0 7px 20px rgba(37, 99, 235, 0.3);
 }
 
 .login-link {
@@ -127,7 +127,7 @@ padding: 20px;
 }
 
 .login-link a {
-  color: #667eea;
+  color: #2563eb;
   text-decoration: none;
   font-weight: 600;
   transition: color 0.3s ease;
@@ -135,7 +135,7 @@ padding: 20px;
 }
 
 .login-link a:hover {
-  color: #5a67d8;
+  color: #1d4ed8;
   text-decoration: underline;
 }
 
@@ -147,7 +147,7 @@ padding: 20px;
 }
 
 .forgot-password a {
-  color: #667eea;
+  color: #2563eb;
   text-decoration: none;
   font-size: 14px;
   font-weight: 500;
@@ -214,7 +214,7 @@ padding: 20px;
 .forgot-password-btn {
     background: none;
     border: none;
-    color: #667eea;
+    color: #2563eb;
     text-decoration: none;
     font-size: 14px;
     font-weight: 500;
@@ -237,10 +237,10 @@ padding: 20px;
 /* Back button styling */
 .back-btn {
     padding: 16px 20px;
-    border: 1px solid #667eea;
+    border: 1px solid #2563eb;
     border-radius: 10px;
     background: transparent;
-    color: #667eea;
+    color: #2563eb;
     font-size: 17px;
     font-weight: 600;
     cursor: pointer;
@@ -250,7 +250,7 @@ padding: 20px;
 }
 
 .back-btn:hover {
-    background: #667eea;
+    background: #2563eb;
     color: white;
 }
 

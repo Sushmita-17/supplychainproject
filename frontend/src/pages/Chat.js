@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { Bot, Send, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
@@ -13,10 +14,12 @@ const roleColors = {
 };
 
 const quickReplies = [
-  '📦 Check inventory', '⚠️ Low stock alert',
-  '💰 Sales summary', '💹 Finance report',
-  '🏭 Suppliers list', '📋 Pending orders',
-  '🚚 Shipments', '👥 Customers',
+  'Which items are low in stock?',
+  'How did sales perform this month?',
+  'Summarize our finance metrics.',
+  'How many active suppliers do we have?',
+  'What shipment statuses need attention?',
+  'What can you help me with?',
 ];
 
 export default function Chat() {
@@ -32,12 +35,13 @@ export default function Chat() {
   const [botMessages, setBotMessages] = useState([
     {
       id: 1, from: 'bot',
-      text: `👋 Hello ${user?.username || 'there'}! I'm your SCM Assistant.\n\nI can help you with inventory, sales, finance, suppliers and more.\n\nWhat would you like to know?`,
+      text: `Hi ${user?.username || 'there'}! I’m your SCM Assistant. Ask me naturally about your supply-chain operations, and I’ll use the data available to your role.`,
       time: new Date()
     }
   ]);
   const [botInput, setBotInput] = useState('');
   const [botLoading, setBotLoading] = useState(false);
+  const [botModel, setBotModel] = useState('gemma3:1b');
   const [unreadTotal, setUnreadTotal] = useState(0);
   const messagesEndRef = useRef(null);
   const botEndRef = useRef(null);
@@ -121,11 +125,19 @@ export default function Chat() {
   const sendBotMessage = async (text) => {
     const msg = text || botInput.trim();
     if (!msg) return;
+    const history = botMessages
+      .filter(message => message.from === 'user' || message.from === 'bot')
+      .slice(-8)
+      .map(message => ({
+        role: message.from === 'bot' ? 'assistant' : 'user',
+        content: message.text,
+      }));
     setBotInput('');
     setBotMessages(prev => [...prev, { id: Date.now(), from: 'user', text: msg, time: new Date() }]);
     setBotLoading(true);
     try {
-      const res = await axios.post(`${API}/chat/bot`, { message: msg }, { headers });
+      const res = await axios.post(`${API}/chat/bot`, { message: msg, history }, { headers });
+      setBotModel(res.data.model || botModel);
       setBotMessages(prev => [...prev, {
         id: Date.now() + 1, from: 'bot',
         text: res.data.reply, time: new Date()
@@ -133,7 +145,7 @@ export default function Chat() {
     } catch (e) {
       setBotMessages(prev => [...prev, {
         id: Date.now() + 1, from: 'bot',
-        text: '❌ Sorry, I could not process that. Please try again.',
+        text: e.response?.data?.error || 'The local assistant is unavailable. Check that Ollama is running and try again.',
         time: new Date()
       }]);
     }
@@ -163,26 +175,26 @@ export default function Chat() {
     <div style={{ padding: '24px', height: 'calc(100vh - 80px)', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
       <div style={{ marginBottom: '16px' }}>
-        <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#1e293b', margin: 0 }}>
-          💬 Chat
+        <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#0f172a', margin: 0 }}>
+          SCM Assistant
         </h1>
         <p style={{ color: '#64748b', marginTop: '4px', fontSize: '14px' }}>
-          AI Assistant & Direct Messages
+          Ask naturally about inventory, sales, suppliers, shipments, and finance.
         </p>
       </div>
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
         {[
-          { id: 'bot', label: '🤖 AI Assistant' },
-          { id: 'direct', label: `💬 Direct Messages${unreadTotal > 0 ? ` (${unreadTotal})` : ''}` },
+          { id: 'bot', label: 'AI Assistant' },
+          { id: 'direct', label: `Direct Messages${unreadTotal > 0 ? ` (${unreadTotal})` : ''}` },
         ].map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id)}
             style={{
               padding: '8px 20px', borderRadius: '8px', border: 'none',
               cursor: 'pointer', fontWeight: 600, fontSize: '14px',
               background: activeTab === tab.id
-                ? 'linear-gradient(135deg, #6366f1, #8b5cf6)'
+                ? 'linear-gradient(120deg, #1d4ed8, #0f766e)'
                 : '#f1f5f9',
               color: activeTab === tab.id ? '#fff' : '#64748b',
               transition: 'all 0.2s'
@@ -201,7 +213,7 @@ export default function Chat() {
         }}>
           {/* Bot Header */}
           <div style={{
-            padding: '14px 20px', background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+            padding: '14px 20px', background: 'linear-gradient(120deg, #1d4ed8, #0f766e)',
             display: 'flex', alignItems: 'center', gap: '12px'
           }}>
             <div style={{
@@ -209,14 +221,19 @@ export default function Chat() {
               background: 'rgba(255,255,255,0.2)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: '20px'
-            }}>🤖</div>
+            }}><Bot size={22} color="#fff" /></div>
             <div>
-              <div style={{ fontWeight: 700, color: '#fff', fontSize: '15px' }}>SCM AI Assistant</div>
+              <div style={{ fontWeight: 700, color: '#fff', fontSize: '15px' }}>SCM Assistant</div>
               <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.8)' }}>
                 <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: '#4ade80', marginRight: '5px' }} />
-                Always Online
+                Local Ollama · {botModel}
               </div>
             </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 16px', background: '#eff6ff', borderBottom: '1px solid #dbeafe', color: '#334155', fontSize: 12 }}>
+            <ShieldCheck size={16} color="#2563eb" />
+            <span>Role-scoped aggregate data only. Passwords, tokens, and personal contact details are blocked.</span>
           </div>
 
           {/* Messages */}
@@ -229,15 +246,15 @@ export default function Chat() {
                 {msg.from === 'bot' && (
                   <div style={{
                     width: '32px', height: '32px', borderRadius: '50%',
-                    background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                    background: 'linear-gradient(120deg, #1d4ed8, #0f766e)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: '16px', flexShrink: 0
-                  }}>🤖</div>
+                  }}><Bot size={17} color="#fff" /></div>
                 )}
                 <div style={{
                   maxWidth: '70%', padding: '10px 14px', borderRadius: '12px',
                   background: msg.from === 'user'
-                    ? 'linear-gradient(135deg, #6366f1, #8b5cf6)'
+                    ? 'linear-gradient(120deg, #1d4ed8, #0f766e)'
                     : '#f8fafc',
                   color: msg.from === 'user' ? '#fff' : '#1e293b',
                   fontSize: '14px', lineHeight: '1.6',
@@ -257,9 +274,9 @@ export default function Chat() {
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 <div style={{
                   width: '32px', height: '32px', borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                  background: 'linear-gradient(120deg, #1d4ed8, #0f766e)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px'
-                }}>🤖</div>
+                }}><Bot size={17} color="#fff" /></div>
                 <div style={{
                   padding: '10px 14px', background: '#f8fafc',
                   borderRadius: '12px', border: '1px solid #e2e8f0',
@@ -268,7 +285,7 @@ export default function Chat() {
                   {[0, 1, 2].map(i => (
                     <div key={i} style={{
                       width: '8px', height: '8px', borderRadius: '50%',
-                      background: '#6366f1',
+                      background: '#0f766e',
                       animation: `bounce 1s infinite ${i * 0.2}s`
                     }} />
                   ))}
@@ -289,7 +306,7 @@ export default function Chat() {
                 style={{
                   padding: '6px 12px', borderRadius: '99px', border: '1px solid #e2e8f0',
                   background: '#f8fafc', cursor: 'pointer', fontSize: '12px',
-                  color: '#6366f1', fontWeight: 500, whiteSpace: 'nowrap',
+                  color: '#1d4ed8', fontWeight: 600, whiteSpace: 'nowrap',
                   flexShrink: 0
                 }}>
                 {q}
@@ -306,6 +323,7 @@ export default function Chat() {
               value={botInput}
               onChange={e => setBotInput(e.target.value)}
               onKeyPress={e => e.key === 'Enter' && sendBotMessage()}
+              maxLength={2000}
               placeholder="Ask me about inventory, sales, finance..."
               style={{
                 flex: 1, padding: '10px 14px',
@@ -313,16 +331,16 @@ export default function Chat() {
                 fontSize: '14px', outline: 'none', background: '#f8fafc'
               }}
             />
-            <button onClick={() => sendBotMessage()}
+            <button aria-label="Send assistant message" onClick={() => sendBotMessage()}
               disabled={botLoading || !botInput.trim()}
               style={{
                 width: '42px', height: '42px', borderRadius: '50%',
-                background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                background: 'linear-gradient(120deg, #1d4ed8, #0f766e)',
                 border: 'none', cursor: 'pointer',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: '18px', opacity: botLoading || !botInput.trim() ? 0.5 : 1
               }}>
-              ➤
+              <Send size={17} color="#fff" />
             </button>
           </div>
         </div>
@@ -347,7 +365,7 @@ export default function Chat() {
                 padding: '14px 16px', borderBottom: '1px solid #e2e8f0',
                 fontWeight: 600, color: '#1e293b', fontSize: '14px'
               }}>
-                👥 All Users ({users.length})
+                All Users ({users.length})
               </div>
               <div style={{ overflowY: 'auto', flex: 1 }}>
                 {users.map(u => {
@@ -402,7 +420,7 @@ export default function Chat() {
                 flex: 1, display: 'flex', flexDirection: 'column',
                 alignItems: 'center', justifyContent: 'center', color: '#94a3b8'
               }}>
-                <div style={{ fontSize: '60px', marginBottom: '16px' }}>💬</div>
+                <div style={{ fontSize: '60px', marginBottom: '16px' }}>chat</div>
                 <div style={{ fontSize: '18px', fontWeight: 600, color: '#64748b' }}>
                   Connecting...
                 </div>
@@ -425,7 +443,7 @@ export default function Chat() {
                       {selectedUser.full_name || selectedUser.username}
                     </div>
                     <div style={{ fontSize: '12px', color: '#94a3b8', textTransform: 'capitalize' }}>
-                      {selectedUser.role} • {selectedUser.role === 'admin' ? '👑 System Admin' : '🟢 Online'}
+                      {selectedUser.role === 'admin' ? 'System Admin' : 'Online'}
                     </div>
                   </div>
 
@@ -465,7 +483,7 @@ export default function Chat() {
                         <div style={{
                           maxWidth: '65%', padding: '10px 14px',
                           borderRadius: '12px',
-                          background: isMe ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : '#f1f5f9',
+                          background: isMe ? 'linear-gradient(120deg, #1d4ed8, #0f766e)' : '#f1f5f9',
                           color: isMe ? '#fff' : '#1e293b',
                           fontSize: '14px', lineHeight: '1.5',
                           borderBottomRightRadius: isMe ? '4px' : '12px',
@@ -479,7 +497,7 @@ export default function Chat() {
                           {msg.message}
                           <div style={{ fontSize: '11px', marginTop: '4px', textAlign: 'right', opacity: 0.7 }}>
                             {formatTime(msg.created_at)}
-                            {isMe && <span style={{ marginLeft: '4px' }}>{msg.is_read ? ' ✓✓' : ' ✓'}</span>}
+                            {isMe && <span style={{ marginLeft: '4px' }}>{msg.is_read ? ' checkcheck' : ' check'}</span>}
                           </div>
                         </div>
                       </div>
@@ -508,7 +526,7 @@ export default function Chat() {
                     style={{
                       width: '42px', height: '42px', borderRadius: '50%',
                       background: input.trim()
-                        ? 'linear-gradient(135deg, #6366f1, #8b5cf6)'
+                        ? 'linear-gradient(120deg, #1d4ed8, #0f766e)'
                         : '#e2e8f0',
                       border: 'none', cursor: input.trim() ? 'pointer' : 'default',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',

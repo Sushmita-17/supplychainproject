@@ -1,5 +1,6 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
+from seed_demo_users import seed_demo_users
 
 from routes.auth import auth_bp
 from routes.dashboard import dashboard_bp
@@ -20,9 +21,11 @@ from routes.users import users_bp
 from routes.chat import chat_bp
 from routes.feedback import feedback_bp
 from routes.settings import settings_bp
+from routes.rag import rag_bp
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'scm_secret_key_2025'
+app.config['PROPAGATE_EXCEPTIONS'] = False
 app.url_map.strict_slashes = False
 
 # ── CORS: allow all origins on all /api/* routes ──
@@ -63,6 +66,7 @@ blueprints = [
     (chat_bp,          '/api/chat'),
     (feedback_bp,      '/api/feedback'),
     (settings_bp,      '/api/settings'),
+    (rag_bp,           '/api/rag'),
 ]
 
 for bp, prefix in blueprints:
@@ -88,8 +92,13 @@ def internal_error(error):
     return jsonify({'error': 'Internal server error'}), 500
 
 if __name__ == '__main__':
-    print("🚀 SCM Backend running on http://localhost:5000")
-    print("📋 Available endpoints:")
+    try:
+        seed_demo_users()
+        print("[*] Demo accounts ready: demo_admin and demo_staff")
+    except Exception as error:
+        print(f"[!] Demo accounts not initialized; check DB_* settings: {error}")
+    print("[*] SCM Backend running on http://localhost:5000")
+    print("[*] Available endpoints:")
     print("   - GET  /api/health")
     print("   - POST /api/auth/login")
     print("   - POST /api/auth/register")

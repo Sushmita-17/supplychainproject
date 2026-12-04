@@ -71,26 +71,26 @@ export default function Reports() {
   return (
     <div style={s.page}>
       <div style={s.header}>
-        <h1 style={s.h1}>📈 Reports & Analytics</h1>
+        <h1 style={s.h1}>Reports & Analytics</h1>
         <div style={{ display:'flex', gap:8 }}>
           <button onClick={() => window.open('http://localhost:5000/api/reports/export/csv', '_blank')}
-            style={s.exportBtn('#10b981')}>📄 Export CSV</button>
+            style={s.exportBtn('#10b981')}>Export CSV</button>
           <button onClick={() => window.open('http://localhost:5000/api/reports/export/excel', '_blank')}
-            style={s.exportBtn('#3b82f6')}>📊 Export Excel</button>
+            style={s.exportBtn('#3b82f6')}>Export Excel</button>
           <button onClick={() => window.open('http://localhost:5000/api/reports/export/pdf', '_blank')}
-            style={s.exportBtn('#8b5cf6')}>📑 Export PDF</button>
+            style={s.exportBtn('#8b5cf6')}>Export PDF</button>
         </div>
       </div>
 
       {/* Summary KPIs */}
       <div style={s.kpiRow}>
         {[
-          { label:'Total Revenue',  val:fmt(totalRevenue),  color:'#10b981', icon:'💰' },
-          { label:'Total Profit',   val:fmt(totalProfit),   color:'#3b82f6', icon:'📈' },
-          { label:'Total Products', val:totalProducts,      color:'#8b5cf6', icon:'📦' },
-          { label:'Low Stock Items',val:lowStock,           color:'#ef4444', icon:'⚠️' },
-          { label:'Top Customer',   val:topCustomer?.name || '—', color:'#f59e0b', icon:'👥' },
-          { label:'Best Supplier',  val:topSupplier?.name || '—', color:'#06b6d4', icon:'🏭' },
+          { label:'Total Revenue',  val:fmt(totalRevenue),  color:'#10b981', icon:'dollar' },
+          { label:'Total Profit',   val:fmt(totalProfit),   color:'#3b82f6', icon:'trending' },
+          { label:'Total Products', val:totalProducts,      icon:'chart', color:'#8b5cf6' },
+          { label:'Low Stock Items',val:lowStock,           icon:'alert', color:'#ef4444' },
+          { label:'Top Customer',   val:topCustomer?.name || '—', color:'#f59e0b', icon:'users' },
+          { label:'Best Supplier',  val:topSupplier?.name || '—', color:'#06b6d4', icon:'factory' },
         ].map(k => (
           <div key={k.label} style={{ ...s.kpiCard, borderTop:`3px solid ${k.color}` }}>
             <div style={{ fontSize:22 }}>{k.icon}</div>
@@ -102,7 +102,7 @@ export default function Reports() {
 
       {/* Tabs */}
       <div style={s.tabs}>
-        {[['overview','📊 Overview'],['inventory','📦 Inventory'],['sales','💰 Sales'],['suppliers','🏭 Suppliers'],['customers','👥 Customers'],['shipments','🚚 Shipments']].map(([id,label]) => (
+        {[['overview','Overview'],['inventory','Inventory'],['sales','Sales'],['suppliers','Suppliers'],['customers','Customers'],['shipments','Shipments']].map(([id,label]) => (
           <button key={id} onClick={() => setActiveTab(id)}
             style={{ ...s.tab, ...(activeTab===id ? s.tabActive : {}) }}>
             {label}
@@ -132,7 +132,7 @@ export default function Reports() {
 
             {/* Stock status pie */}
             <div style={s.chartCard}>
-              <h3 style={s.chartTitle}>📦 Stock Status Distribution</h3>
+              <h3 style={s.chartTitle}>Stock Status Distribution</h3>
               <ResponsiveContainer width="100%" height={250}>
                 <PieChart>
                   <Pie data={stockStatus} cx="50%" cy="50%" outerRadius={90} dataKey="value" label={({name,percent}) => `${name} ${(percent*100).toFixed(0)}%`} labelLine={false}>
@@ -160,7 +160,7 @@ export default function Reports() {
 
             {/* Shipment status */}
             <div style={s.chartCard}>
-              <h3 style={s.chartTitle}>🚚 Shipment Status</h3>
+              <h3 style={s.chartTitle}>Shipment Status</h3>
               <ResponsiveContainer width="100%" height={250}>
                 <PieChart>
                   <Pie data={shipStatus} cx="50%" cy="50%" outerRadius={90} dataKey="value" label={({name,value}) => `${name}(${value})`} labelLine={false}>
@@ -474,3 +474,4 @@ const s = {
   catBadge:{padding:'2px 8px',borderRadius:10,fontSize:11,fontWeight:600,background:'rgba(59,130,246,0.15)',color:'#60a5fa'},
   statusBadge:{padding:'2px 8px',borderRadius:10,fontSize:11,fontWeight:600},
 };
+

@@ -15,19 +15,19 @@ def send_user_notification(user_id, username, action, role=None):
     admin_users = query("SELECT id FROM users WHERE role = 'admin'", fetchall=True)
     
     if action == 'created':
-        title = f"🆕 New User Registered: {username}"
+        title = f"New User Registered: {username}"
         message = f"A new user '{username}' has registered on the system. Role: {role or 'Not specified'}"
     elif action == 'updated':
-        title = f"📝 User Updated: {username}"
+        title = f"User Updated: {username}"
         message = f"User '{username}' profile has been updated by an administrator."
     elif action == 'role_changed':
-        title = f"👔 User Role Changed: {username}"
+        title = f"User Role Changed: {username}"
         message = f"User '{username}' role has been changed to {role}."
     elif action == 'deactivated':
-        title = f"🚫 User Deactivated: {username}"
+        title = f"User Deactivated: {username}"
         message = f"User '{username}' has been deactivated."
     elif action == 'activated':
-        title = f"✅ User Activated: {username}"
+        title = f"User Activated: {username}"
         message = f"User '{username}' has been activated."
     else:
         return

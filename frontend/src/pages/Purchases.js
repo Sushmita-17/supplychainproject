@@ -1,6 +1,7 @@
 // src/pages/Purchases.js
-import { Plus } from 'lucide-react';
+import { Plus, Smartphone, Lock, Shield, CheckCircle, Wallet, Banknote, HelpCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import API from '../utils/api';
 
@@ -35,7 +36,7 @@ function KhaltiUI({ amount, onPay, onClose }) {
           <div style={pw.payAmtUsd}>(${parseFloat(amount||0).toFixed(2)})</div>
         </div>
         <div style={pw.kField}>
-          <label style={pw.kLabel}>📱 Khalti Registered Mobile</label>
+          <label style={pw.kLabel}><Smartphone size={14} style={{ marginRight: 4 }}/> Khalti Registered Mobile</label>
           <div style={pw.kPhoneRow}>
             <span style={pw.kPrefix}>+977</span>
             <input style={pw.kInput} placeholder="98XXXXXXXX" maxLength={10}
@@ -43,13 +44,13 @@ function KhaltiUI({ amount, onPay, onClose }) {
           </div>
         </div>
         <div style={pw.kField}>
-          <label style={pw.kLabel}>🔒 Khalti MPIN</label>
+          <label style={pw.kLabel}><Lock size={14} style={{ marginRight: 4 }}/> Khalti MPIN</label>
           <input style={pw.kInput} type="password" placeholder="Enter 4-digit MPIN" maxLength={4}
             value={pin} onChange={e => setPin(e.target.value)}/>
         </div>
         <div style={pw.kInfo}>
-          <div>🔒 256-bit SSL Secured</div>
-          <div>✅ Instant Confirmation</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Shield size={14} /> 256-bit SSL Secured</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}><CheckCircle size={14} /> Instant Confirmation</div>
         </div>
         <button onClick={() => onPay('khalti', { phone, pin })} style={pw.khaltiPayBtn}>
           Pay NPR {(parseFloat(amount||0)*133).toFixed(2)}
@@ -93,10 +94,10 @@ function EsewaUI({ amount, onPay, onClose }) {
             <span style={{ color:'#60BB46', fontWeight:800, fontSize:16 }}>${total.toFixed(2)}</span>
           </div>
         </div>
-        <div style={pw.eField}><label style={pw.eLabel}>📱 eSewa ID</label><input style={pw.eInput} placeholder="9806800001" value={id} onChange={e => setId(e.target.value)}/></div>
-        <div style={pw.eField}><label style={pw.eLabel}>🔒 Password</label><input style={pw.eInput} type="password" placeholder="Nepal@123" value={pwd} onChange={e => setPwd(e.target.value)}/></div>
-        <div style={pw.eField}><label style={pw.eLabel}>🔑 Token</label><input style={pw.eInput} placeholder="123456" maxLength={6} value={token} onChange={e => setToken(e.target.value)}/></div>
-        <div style={pw.esewaSecure}><span>🔒 256-bit SSL</span><span>🇳🇵 NRB Approved</span></div>
+        <div style={pw.eField}><label style={pw.eLabel}><Smartphone size={14} style={{ marginRight: 4 }}/> eSewa ID</label><input style={pw.eInput} placeholder="9806800001" value={id} onChange={e => setId(e.target.value)}/></div>
+        <div style={pw.eField}><label style={pw.eLabel}><Lock size={14} style={{ marginRight: 4 }}/> Password</label><input style={pw.eInput} type="password" placeholder="Nepal@123" value={pwd} onChange={e => setPwd(e.target.value)}/></div>
+        <div style={pw.eField}><label style={pw.eLabel}><HelpCircle size={14} style={{ marginRight: 4 }}/> Token</label><input style={pw.eInput} placeholder="123456" maxLength={6} value={token} onChange={e => setToken(e.target.value)}/></div>
+        <div style={pw.esewaSecure}><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Shield size={14} /> 256-bit SSL</span><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><CheckCircle size={14} /> NRB Approved</span></div>
         <button onClick={() => onPay('esewa', { id, pwd, token })} style={pw.esewaPayBtn}>
           Pay ${total.toFixed(2)} via eSewa
         </button>
@@ -111,7 +112,7 @@ function CashUI({ amount, onPay, onClose }) {
     <div style={pw.cashWrap}>
       <div style={pw.cashHeader}>
         <button onClick={onClose} style={pw.closeX}>✕</button>
-        <div style={pw.cashIcon}>💵</div>
+        <div style={pw.cashIcon}><Banknote size={28} color="#0f172a" /></div>
         <div style={pw.cashTitle}>Cash Payment</div>
         <div style={pw.cashSub}>Manual transaction</div>
       </div>
@@ -120,8 +121,8 @@ function CashUI({ amount, onPay, onClose }) {
           <div style={pw.cashAmtLabel}>Amount to Pay</div>
           <div style={pw.cashAmtVal}>${parseFloat(amount||0).toFixed(2)}</div>
         </div>
-        <div style={pw.cashNote}>📋 Records a cash payment immediately.</div>
-        <button onClick={() => onPay('cash', {})} style={pw.cashPayBtn}>✅ Confirm Cash Payment</button>
+        <div style={pw.cashNote}>Records a cash payment immediately.</div>
+        <button onClick={() => onPay('cash', {})} style={pw.cashPayBtn}>Confirm Cash Payment</button>
       </div>
     </div>
   );
@@ -140,7 +141,7 @@ function PaymentModal({ purchase, onClose, onDone }) {
           order_id: purchase.id,
           customer_name: purchase.supplier_name || 'Supplier',
         });
-        toast.success('✅ Payment recorded!');
+        toast.success('Payment recorded!');
         onDone();
       } else if (m === 'khalti') {
         const res = await API.post('/payments/khalti/initiate', {
@@ -186,7 +187,7 @@ function PaymentModal({ purchase, onClose, onDone }) {
     <div style={pw.overlay} onClick={e => e.target===e.currentTarget && onClose()}>
       <div style={pw.selectModal}>
         <div style={pw.selectHeader}>
-          <h3 style={pw.selectTitle}>💳 Pay for Purchase</h3>
+          <h3 style={pw.selectTitle}>Pay for Purchase</h3>
           <button onClick={onClose} style={pw.closeX}>✕</button>
         </div>
         <div style={pw.selectAmt}>
@@ -195,9 +196,9 @@ function PaymentModal({ purchase, onClose, onDone }) {
         </div>
         <div style={pw.methodGrid}>
           {[
-            { key:'cash',   bg:'linear-gradient(135deg,#064e3b,#065f46)', icon:'💵', label:'Cash',   sub:'Instant',         badge:'MANUAL'  },
-            { key:'khalti', bg:'linear-gradient(135deg,#3b1a7a,#5C2D91)', icon:'🟣', label:'Khalti', sub:'Digital Wallet',  badge:'POPULAR' },
-            { key:'esewa',  bg:'linear-gradient(135deg,#1a3a12,#2d5a1b)', icon:'🟢', label:'eSewa',  sub:"#1 in Nepal",     badge:'TRUSTED' },
+            { key:'cash',   bg:'linear-gradient(135deg,#064e3b,#065f46)', icon:'$', label:'Cash',   sub:'Instant',         badge:'MANUAL'  },
+            { key:'khalti', bg:'linear-gradient(135deg,#3b1a7a,#5C2D91)', icon:'K', label:'Khalti', sub:'Digital Wallet',  badge:'POPULAR' },
+            { key:'esewa',  bg:'linear-gradient(135deg,#1a3a12,#2d5a1b)', icon:'e', label:'eSewa',  sub:"#1 in Nepal",     badge:'TRUSTED' },
           ].map(m => (
             <div key={m.key} onClick={() => setMethod(m.key)} style={{ ...pw.methodTile, background:m.bg }}>
               <div style={pw.tileBadge}>{m.badge}</div>
@@ -227,7 +228,7 @@ function InvoiceModal({ purchase, onClose }) {
             <div style={inv.invNum}>PO-#{String(purchase.id).padStart(6,'0')}</div>
             <div style={inv.invDate}>{new Date(purchase.order_date).toLocaleDateString()}</div>
             <div style={{ ...inv.paidBadge, background: purchase.status==='Delivered'?'#dcfce7':'#fef9c3', color: purchase.status==='Delivered'?'#166534':'#854d0e' }}>
-              {purchase.status==='Delivered' ? '✅ DELIVERED' : `⏳ ${purchase.status}`}
+              {purchase.status==='Delivered' ? 'DELIVERED' : `${purchase.status}`}
             </div>
           </div>
         </div>
@@ -273,10 +274,10 @@ function InvoiceModal({ purchase, onClose }) {
         </div>
         <div style={inv.footer}>
           <div style={inv.txn}>PO ID: #{purchase.id}</div>
-          <div style={inv.thanks}>SCM Supply Chain System 📦</div>
+          <div style={inv.thanks}>SCM Supply Chain System</div>
         </div>
         <div style={inv.actions}>
-          <button onClick={() => window.print()} style={inv.printBtn}>🖨️ Print</button>
+          <button onClick={() => window.print()} style={inv.printBtn}>Print</button>
           <button onClick={onClose} style={inv.closeBtn}>✕ Close</button>
         </div>
       </div>
@@ -285,6 +286,7 @@ function InvoiceModal({ purchase, onClose }) {
 }
 
 export default function Purchases() {
+  const [searchParams] = useSearchParams();
   const [purchases,   setPurchases]   = useState([]);
   const [inventory,   setInventory]   = useState([]);
   const [suppliers,   setSuppliers]   = useState([]);
@@ -308,7 +310,17 @@ export default function Purchases() {
     setLoading(false);
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+  }, []);
+
+  useEffect(() => {
+    const supId = searchParams.get('supplier_id');
+    if (supId) {
+      setForm(prev => ({ ...prev, supplier_id: supId }));
+      setShowModal(true);
+    }
+  }, [searchParams]);
 
   const submit = async e => {
     e.preventDefault(); setSaving(true);
@@ -330,7 +342,7 @@ export default function Purchases() {
   return (
     <div style={s.page}>
       <div style={s.header}>
-        <h1 style={s.h1}>📦 Purchase Orders</h1>
+        <h1 style={s.h1}>Purchase Orders</h1>
         <button onClick={() => setShowModal(true)} style={s.btnP}><Plus size={16}/> New Purchase</button>
       </div>
 
@@ -375,10 +387,10 @@ export default function Purchases() {
                   <td style={{ ...s.td, color:'#64748b' }}>{new Date(p.order_date).toLocaleDateString()}</td>
                   <td style={{ ...s.td, color:'#64748b' }}>{p.expected_delivery ? new Date(p.expected_delivery).toLocaleDateString() : '—'}</td>
                   <td style={s.td}>
-                    <button onClick={() => setPayFor(p)} style={s.payBtn}>💳 Pay</button>
+                    <button onClick={() => setPayFor(p)} style={s.payBtn}>Pay</button>
                   </td>
                   <td style={s.td}>
-                    <button onClick={() => setInvoiceFor(p)} style={s.invBtn}>🧾 Invoice</button>
+                    <button onClick={() => setInvoiceFor(p)} style={s.invBtn}>Invoice</button>
                   </td>
                   <td style={s.td}>
                     <select value={p.status} onChange={e => updateStatus(p.id, e.target.value)} style={s.sel}>
@@ -410,7 +422,7 @@ export default function Purchases() {
                 <label style={s.label}>Product *</label>
                 <select style={s.input} required value={form.product_id}
                   onChange={e => {
-                    const prod = inventory.find(i => i.id == e.target.value);
+                    const prod = inventory.find(i => i.id === parseInt(e.target.value, 10));
                     setForm({...form, product_id:e.target.value, unit_cost:prod?.cost||0});
                   }}>
                   <option value="">Select product...</option>

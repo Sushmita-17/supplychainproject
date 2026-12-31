@@ -5,6 +5,7 @@ from functools import wraps
 from flask import Blueprint, request, jsonify
 from db import query
 from auth_helper import token_required
+from tenant import organization_id, tenant_required
 
 sales_bp = Blueprint('sales', __name__)
 
@@ -22,32 +23,38 @@ def admin_or_staff(f):
 # ─── GET ALL SALES ─────────────────────────────────────────────
 @sales_bp.route('/', methods=['GET'])
 @token_required
+@tenant_required
 @admin_or_staff
 def get_all(current_user):
+    org_id = organization_id(current_user)
     limit  = int(request.args.get('limit', 100))
     offset = int(request.args.get('offset', 0))
     items  = query("""
         SELECT s.*, i.name AS product_name, i.category
         FROM sales s
         LEFT JOIN inventory i ON s.product_id = i.id
+        WHERE s.organization_id = %s
         ORDER BY s.sale_date DESC
         LIMIT %s OFFSET %s
-    """, (limit, offset))
-    total = query("SELECT COUNT(*) AS cnt FROM sales", fetchone=True)['cnt']
+    """, (org_id, limit, offset))
+    total = query("SELECT COUNT(*) AS cnt FROM sales WHERE organization_id=%s",
+                  (org_id,), fetchone=True)['cnt']
     return jsonify({'items': items or [], 'total': total})
 
 
 # ─── GET ONE SALE ──────────────────────────────────────────────
 @sales_bp.route('/<int:id>', methods=['GET'])
 @token_required
+@tenant_required
 @admin_or_staff
 def get_one(current_user, id):
+    org_id = organization_id(current_user)
     item = query("""
         SELECT s.*, i.name AS product_name
         FROM sales s
         LEFT JOIN inventory i ON s.product_id = i.id
-        WHERE s.id = %s
-    """, (id,), fetchone=True)
+        WHERE s.id = %s AND s.organization_id=%s
+    """, (id, org_id), fetchone=True)
     if not item:
         return jsonify({'error': 'Not found'}), 404
     return jsonify(item)
@@ -56,9 +63,11 @@ def get_one(current_user, id):
 # ─── CREATE SALE + AUTO PAYMENT ────────────────────────────────
 @sales_bp.route('/', methods=['POST'])
 @token_required
+@tenant_required
 @admin_or_staff
 def create(current_user):
     d = request.json
+    org_id = organization_id(current_user)
 
     # ── Validate required fields
     if not d.get('product_id') or not d.get('quantity'):
@@ -66,8 +75,8 @@ def create(current_user):
 
     # ── Check product exists
     product = query(
-        "SELECT * FROM inventory WHERE id=%s",
-        (d['product_id'],), fetchone=True
+        "SELECT * FROM inventory WHERE id=%s AND organization_id=%s",
+        (d['product_id'], org_id), fetchone=True
     )
     if not product:
         return jsonify({'error': 'Product not found'}), 404
@@ -94,10 +103,11 @@ def create(current_user):
     # ── Insert sale record
     sale_id = query("""
         INSERT INTO sales
-        (product_id, customer_id, customer_name, quantity, unit_price,
+        (organization_id, product_id, customer_id, customer_name, quantity, unit_price,
          discount, total_amount, profit, payment_method, payment_status, created_by, notes)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
     """, (
+        org_id,
         d['product_id'],
         d.get('customer_id'),
         d.get('customer_name', 'Walk-in'),
@@ -116,8 +126,8 @@ def create(current_user):
     query("""
         UPDATE inventory
         SET stock_quantity = stock_quantity - %s
-        WHERE id = %s
-    """, (quantity, d['product_id']), commit=True)
+        WHERE id = %s AND organization_id=%s
+    """, (quantity, d['product_id'], org_id), commit=True)
 
     # ── Auto-record payment based on method ──────────────────
     txn_id = f"SALE-{uuid.uuid4().hex[:10].upper()}"
@@ -126,9 +136,10 @@ def create(current_user):
         # Cash payment — record immediately as success
         query("""
             INSERT INTO payments
-            (txn_id, amount, method, description, status, sale_id, created_by)
-            VALUES (%s, %s, 'cash', %s, 'success', %s, %s)
+            (organization_id, txn_id, amount, method, description, status, sale_id, created_by)
+            VALUES (%s, %s, %s, 'cash', %s, 'success', %s, %s)
         """, (
+            org_id,
             txn_id,
             total_amount,
             f"Cash sale - {d.get('customer_name', 'Walk-in')} | Product: {product['name']}",
@@ -140,9 +151,10 @@ def create(current_user):
         # Digital payment — record as pending, frontend must call initiate + verify
         query("""
             INSERT INTO payments
-            (txn_id, amount, method, description, status, sale_id, created_by)
-            VALUES (%s, %s, %s, %s, 'pending', %s, %s)
+            (organization_id, txn_id, amount, method, description, status, sale_id, created_by)
+            VALUES (%s, %s, %s, %s, %s, 'pending', %s, %s)
         """, (
+            org_id,
             txn_id,
             total_amount,
             payment_method,
@@ -164,19 +176,26 @@ def create(current_user):
 # ─── DELETE SALE ───────────────────────────────────────────────
 @sales_bp.route('/<int:id>', methods=['DELETE'])
 @token_required
+@tenant_required
 @admin_or_staff
 def delete(current_user, id):
+    org_id = organization_id(current_user)
     # Restore stock before deleting
-    sale = query("SELECT * FROM sales WHERE id=%s", (id,), fetchone=True)
+    sale = query("SELECT * FROM sales WHERE id=%s AND organization_id=%s",
+                 (id, org_id), fetchone=True)
+    if not sale:
+        return jsonify({'error': 'Not found'}), 404
     if sale:
         query("""
             UPDATE inventory
             SET stock_quantity = stock_quantity + %s
-            WHERE id = %s
-        """, (sale['quantity'], sale['product_id']), commit=True)
+            WHERE id = %s AND organization_id=%s
+        """, (sale['quantity'], sale['product_id'], org_id), commit=True)
 
-    query("DELETE FROM payments WHERE sale_id=%s", (id,), commit=True)
-    query("DELETE FROM sales WHERE id=%s", (id,), commit=True)
+    query("DELETE FROM payments WHERE sale_id=%s AND organization_id=%s",
+          (id, org_id), commit=True)
+    query("DELETE FROM sales WHERE id=%s AND organization_id=%s",
+          (id, org_id), commit=True)
     return jsonify({'message': 'Sale and related payment deleted'})
 
 

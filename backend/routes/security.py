@@ -2,7 +2,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from flask import Blueprint, request, jsonify
 from auth_helper import token_required
-from security import APIKeyManager, AuditLogger, rate_limit, audit_log
+from middleware import APIKeyManager, AuditLogger, rate_limit, audit_log
 
 security_bp = Blueprint('security', __name__)
 
@@ -82,7 +82,7 @@ def get_audit_logs(current_user):
 @token_required
 def get_security_status(current_user):
     """Get security system status"""
-    from security import rate_limit_store, api_keys, audit_logs, IP_WHITELIST, IP_BLACKLIST
+    from middleware import rate_limit_store, api_keys, audit_logs, IP_WHITELIST, IP_BLACKLIST
     
     return jsonify({
         'rate_limit_active': True,

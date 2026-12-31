@@ -9,6 +9,7 @@ import requests
 from flask import Blueprint, request, jsonify
 from db import query
 from auth_helper import token_required, role_required
+from tenant import organization_id, tenant_required
 
 payments_bp = Blueprint('payments', __name__)
 
@@ -35,7 +36,7 @@ def cap_sandbox_amount(amount_usd: float) -> float:
     return amount_usd
 
 
-def send_payment_notification(payment_id, amount, method, customer_name, user_id, status='success'):
+def send_payment_notification(payment_id, amount, method, customer_name, user_id, org_id, status='success'):
     """Send notification when a payment is made"""
     
     if status == 'success':
@@ -47,20 +48,20 @@ def send_payment_notification(payment_id, amount, method, customer_name, user_id
     
     # Send to Admin and Staff
     admin_staff_users = query("""
-        SELECT id FROM users WHERE role IN ('admin', 'staff')
-    """, fetchall=True)
+        SELECT id FROM users WHERE role IN ('admin', 'staff') AND organization_id=%s
+    """, (org_id,), fetchall=True)
     
     for user in admin_staff_users:
         query("""
-            INSERT INTO notifications (user_id, title, message, type, payment_id, is_read, created_at)
-            VALUES (%s, %s, %s, 'payment', %s, 0, NOW())
-        """, (user['id'], title, message, payment_id), commit=True)
+            INSERT INTO notifications (organization_id, user_id, title, message, type, payment_id, is_read, created_at)
+            VALUES (%s, %s, %s, %s, 'payment', %s, 0, NOW())
+        """, (org_id, user['id'], title, message, payment_id), commit=True)
     
     # Send to the customer who made the payment
     query("""
-        INSERT INTO notifications (user_id, title, message, type, payment_id, is_read, created_at)
-        VALUES (%s, %s, %s, 'payment', %s, 0, NOW())
-    """, (user_id, f"Payment Confirmed", f"Your payment of ${amount:.2f} has been received. Thank you!", payment_id), commit=True)
+        INSERT INTO notifications (organization_id, user_id, title, message, type, payment_id, is_read, created_at)
+        VALUES (%s, %s, %s, %s, 'payment', %s, 0, NOW())
+    """, (org_id, user_id, f"Payment Confirmed", f"Your payment of ${amount:.2f} has been received. Thank you!", payment_id), commit=True)
 
 
 def send_payment_status_notification(payment_id, user_id, amount, status):
@@ -84,50 +85,63 @@ def send_payment_status_notification(payment_id, user_id, amount, status):
 
 @payments_bp.route('/', methods=['GET'])
 @token_required
+@tenant_required
 def get_all(current_user):
+    org_id = organization_id(current_user)
     if current_user['role'] in PRIVILEGED_ROLES:
-        items = query("SELECT * FROM payments ORDER BY created_at DESC LIMIT 100")
-        total = query("SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE status='success'", fetchone=True)['t']
+        items = query("SELECT * FROM payments WHERE organization_id=%s ORDER BY created_at DESC LIMIT 100", (org_id,))
+        total = query("SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE organization_id=%s AND status='success'",
+                      (org_id,), fetchone=True)['t']
     else:
         items = query(
-            "SELECT * FROM payments WHERE created_by=%s AND status IN ('pending','failed') ORDER BY created_at DESC",
-            (current_user['id'],)
+            "SELECT * FROM payments WHERE organization_id=%s AND created_by=%s "
+            "AND status IN ('pending','failed') ORDER BY created_at DESC",
+            (org_id, current_user['id'])
         )
         total = query(
-            "SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE created_by=%s AND status='success'",
-            (current_user['id'],), fetchone=True
+            "SELECT COALESCE(SUM(amount),0) AS t FROM payments "
+            "WHERE organization_id=%s AND created_by=%s AND status='success'",
+            (org_id, current_user['id']), fetchone=True
         )['t']
     return jsonify({'items': items, 'total': len(items), 'total_revenue': float(total)})
 
 
 @payments_bp.route('/stats', methods=['GET'])
 @token_required
+@tenant_required
 def stats(current_user):
+    org_id = organization_id(current_user)
     if current_user['role'] in PRIVILEGED_ROLES:
-        total     = query("SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE status='success'", fetchone=True)['t']
-        pending   = query("SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE status='pending'", fetchone=True)['t']
-        failed    = query("SELECT COUNT(*) AS c FROM payments WHERE status='failed'", fetchone=True)['c']
+        total     = query("SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE organization_id=%s AND status='success'", (org_id,), fetchone=True)['t']
+        pending   = query("SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE organization_id=%s AND status='pending'", (org_id,), fetchone=True)['t']
+        failed    = query("SELECT COUNT(*) AS c FROM payments WHERE organization_id=%s AND status='failed'", (org_id,), fetchone=True)['c']
         by_method = query(
             "SELECT method, COUNT(*) AS count, COALESCE(SUM(amount),0) AS total "
-            "FROM payments WHERE status='success' GROUP BY method ORDER BY total DESC"
+            "FROM payments WHERE organization_id=%s AND status='success' "
+            "GROUP BY method ORDER BY total DESC",
+            (org_id,)
         )
     else:
         total     = query(
-            "SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE created_by=%s AND status='success'",
-            (current_user['id'],), fetchone=True
+            "SELECT COALESCE(SUM(amount),0) AS t FROM payments "
+            "WHERE organization_id=%s AND created_by=%s AND status='success'",
+            (org_id, current_user['id']), fetchone=True
         )['t']
         pending   = query(
-            "SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE created_by=%s AND status='pending'",
-            (current_user['id'],), fetchone=True
+            "SELECT COALESCE(SUM(amount),0) AS t FROM payments "
+            "WHERE organization_id=%s AND created_by=%s AND status='pending'",
+            (org_id, current_user['id']), fetchone=True
         )['t']
         failed    = query(
-            "SELECT COUNT(*) AS c FROM payments WHERE created_by=%s AND status='failed'",
-            (current_user['id'],), fetchone=True
+            "SELECT COUNT(*) AS c FROM payments "
+            "WHERE organization_id=%s AND created_by=%s AND status='failed'",
+            (org_id, current_user['id']), fetchone=True
         )['c']
         by_method = query(
             "SELECT method, COUNT(*) AS count, COALESCE(SUM(amount),0) AS total "
-            "FROM payments WHERE created_by=%s AND status='success' GROUP BY method ORDER BY total DESC",
-            (current_user['id'],)
+            "FROM payments WHERE organization_id=%s AND created_by=%s AND status='success' "
+            "GROUP BY method ORDER BY total DESC",
+            (org_id, current_user['id'])
         )
     return jsonify({
         'total_collected': float(total),
@@ -139,8 +153,10 @@ def stats(current_user):
 
 @payments_bp.route('/cash', methods=['POST'])
 @token_required
+@tenant_required
 def cash_payment(current_user):
     d = request.json
+    org_id = organization_id(current_user)
     amount = float(d.get('amount', 0))
     
     if amount <= 0:
@@ -149,17 +165,19 @@ def cash_payment(current_user):
     txn_id = f"CASH-{uuid.uuid4().hex[:10].upper()}"
     
     payment_id = query(
-        "INSERT INTO payments (txn_id, amount, method, description, status, sale_id, order_id, created_by) "
-        "VALUES (%s,%s,'cash',%s,'success',%s,%s,%s)",
-        (txn_id, amount, d.get('description', 'Cash payment'),
+        "INSERT INTO payments (organization_id, txn_id, amount, method, description, status, sale_id, order_id, created_by) "
+        "VALUES (%s,%s,%s,'cash',%s,'success',%s,%s,%s)",
+        (org_id, txn_id, amount, d.get('description', 'Cash payment'),
          d.get('sale_id'), d.get('order_id'), current_user['id']),
         commit=True
     )
     
     if d.get('sale_id'):
-        query("UPDATE sales SET payment_status='paid' WHERE id=%s", (d['sale_id'],), commit=True)
+        query("UPDATE sales SET payment_status='paid' WHERE id=%s AND organization_id=%s",
+              (d['sale_id'], org_id), commit=True)
     if d.get('order_id'):
-        query("UPDATE orders SET payment_status='Paid' WHERE id=%s", (d['order_id'],), commit=True)
+        query("UPDATE orders SET payment_status='Paid' WHERE id=%s AND organization_id=%s",
+              (d['order_id'], org_id), commit=True)
     
     # Send notification
     send_payment_notification(
@@ -168,6 +186,7 @@ def cash_payment(current_user):
         method='cash',
         customer_name=current_user['username'],
         user_id=current_user['id'],
+        org_id=org_id,
         status='success'
     )
     
@@ -183,7 +202,9 @@ def cash_payment(current_user):
 
 @payments_bp.route('/khalti/initiate', methods=['POST'])
 @token_required
+@tenant_required
 def khalti_initiate(current_user):
+    org_id = organization_id(current_user)
     if not payment_configured(KHALTI_SECRET_KEY, FRONTEND_URL):
         return jsonify({'error': 'Khalti payment is not configured'}), 503
     d = request.json
@@ -219,9 +240,9 @@ def khalti_initiate(current_user):
         
         if res.status_code == 200:
             payment_id = query(
-                "INSERT INTO payments (txn_id, amount, method, description, status, sale_id, order_id, created_by) "
-                "VALUES (%s,%s,'khalti',%s,'pending',%s,%s,%s)",
-                (data.get('pidx', ''), amount_npr, d.get('description', 'Khalti payment'),
+                "INSERT INTO payments (organization_id, txn_id, amount, method, description, status, sale_id, order_id, created_by) "
+                "VALUES (%s,%s,%s,'khalti',%s,'pending',%s,%s,%s)",
+                (org_id, data.get('pidx', ''), amount_npr, d.get('description', 'Khalti payment'),
                  d.get('sale_id'), d.get('order_id'), current_user['id']),
                 commit=True
             )
@@ -242,7 +263,9 @@ def khalti_initiate(current_user):
 
 @payments_bp.route('/khalti/verify', methods=['POST'])
 @token_required
+@tenant_required
 def khalti_verify(current_user):
+    org_id = organization_id(current_user)
     pidx = request.json.get('pidx')
     
     if not pidx:
@@ -258,14 +281,18 @@ def khalti_verify(current_user):
         data = res.json()
         
         if data.get('status') == 'Completed':
-            query("UPDATE payments SET status='success' WHERE txn_id=%s", (pidx,), commit=True)
-            p = query("SELECT * FROM payments WHERE txn_id=%s", (pidx,), fetchone=True)
+            query("UPDATE payments SET status='success' WHERE organization_id=%s AND txn_id=%s",
+                  (org_id, pidx), commit=True)
+            p = query("SELECT * FROM payments WHERE organization_id=%s AND txn_id=%s",
+                      (org_id, pidx), fetchone=True)
             
             if p:
                 if p.get('sale_id'):
-                    query("UPDATE sales SET payment_status='paid' WHERE id=%s", (p['sale_id'],), commit=True)
+                    query("UPDATE sales SET payment_status='paid' WHERE id=%s AND organization_id=%s",
+                          (p['sale_id'], org_id), commit=True)
                 if p.get('order_id'):
-                    query("UPDATE orders SET payment_status='Paid' WHERE id=%s", (p['order_id'],), commit=True)
+                    query("UPDATE orders SET payment_status='Paid' WHERE id=%s AND organization_id=%s",
+                          (p['order_id'], org_id), commit=True)
                 
                 # Send notification for successful payment
                 send_payment_notification(
@@ -274,6 +301,7 @@ def khalti_verify(current_user):
                     method='khalti',
                     customer_name=current_user['username'],
                     user_id=current_user['id'],
+                    org_id=org_id,
                     status='success'
                 )
             
@@ -287,7 +315,9 @@ def khalti_verify(current_user):
 
 @payments_bp.route('/esewa/initiate', methods=['POST'])
 @token_required
+@tenant_required
 def esewa_initiate(current_user):
+    org_id = organization_id(current_user)
     if not payment_configured(ESEWA_PRODUCT_CODE, ESEWA_SECRET, FRONTEND_URL):
         return jsonify({'error': 'eSewa payment is not configured'}), 503
     d = request.json
@@ -306,9 +336,9 @@ def esewa_initiate(current_user):
     ).decode()
     
     payment_id = query(
-        "INSERT INTO payments (txn_id, amount, method, description, status, sale_id, order_id, created_by) "
-        "VALUES (%s,%s,'esewa',%s,'pending',%s,%s,%s)",
-        (txn_id, total_npr, d.get('description', 'eSewa payment'),
+        "INSERT INTO payments (organization_id, txn_id, amount, method, description, status, sale_id, order_id, created_by) "
+        "VALUES (%s,%s,%s,'esewa',%s,'pending',%s,%s,%s)",
+        (org_id, txn_id, total_npr, d.get('description', 'eSewa payment'),
          d.get('sale_id'), d.get('order_id'), current_user['id']),
         commit=True
     )
@@ -333,19 +363,15 @@ def esewa_initiate(current_user):
         'amount_usd': amount_usd,
         'amount_npr': amount_npr,
         'tax_amount': tax_amount,
-        'total_npr': total_npr,
-        'test_credentials': {
-            'esewa_id': '9806800001',
-            'password': 'Nepal@123',
-            'token': '123456',
-            'mpin': '1122'
-        }
+        'total_npr': total_npr
     })
 
 
 @payments_bp.route('/esewa/verify', methods=['POST'])
 @token_required
+@tenant_required
 def esewa_verify(current_user):
+    org_id = organization_id(current_user)
     data = request.json
     encoded = data.get('encoded_data')
     
@@ -365,14 +391,18 @@ def esewa_verify(current_user):
                 return jsonify({'error': 'Signature verification failed'}), 400
             
             if status == 'COMPLETE':
-                query("UPDATE payments SET status='success' WHERE txn_id=%s", (txn_id,), commit=True)
-                p = query("SELECT * FROM payments WHERE txn_id=%s", (txn_id,), fetchone=True)
+                query("UPDATE payments SET status='success' WHERE organization_id=%s AND txn_id=%s",
+                      (org_id, txn_id), commit=True)
+                p = query("SELECT * FROM payments WHERE organization_id=%s AND txn_id=%s",
+                          (org_id, txn_id), fetchone=True)
                 
                 if p:
                     if p.get('sale_id'):
-                        query("UPDATE sales SET payment_status='paid' WHERE id=%s", (p['sale_id'],), commit=True)
+                        query("UPDATE sales SET payment_status='paid' WHERE id=%s AND organization_id=%s",
+                              (p['sale_id'], org_id), commit=True)
                     if p.get('order_id'):
-                        query("UPDATE orders SET payment_status='Paid' WHERE id=%s", (p['order_id'],), commit=True)
+                        query("UPDATE orders SET payment_status='Paid' WHERE id=%s AND organization_id=%s",
+                              (p['order_id'], org_id), commit=True)
                     
                     # Send notification for successful payment
                     send_payment_notification(
@@ -381,6 +411,7 @@ def esewa_verify(current_user):
                         method='esewa',
                         customer_name=current_user['username'],
                         user_id=current_user['id'],
+                        org_id=org_id,
                         status='success'
                     )
                 
@@ -396,7 +427,8 @@ def esewa_verify(current_user):
     if not txn_id:
         return jsonify({'error': 'transaction_uuid required'}), 400
     
-    payment = query("SELECT * FROM payments WHERE txn_id=%s", (txn_id,), fetchone=True)
+    payment = query("SELECT * FROM payments WHERE organization_id=%s AND txn_id=%s",
+                    (org_id, txn_id), fetchone=True)
     
     if not payment:
         return jsonify({'error': 'Payment not found'}), 404
@@ -411,12 +443,15 @@ def esewa_verify(current_user):
         status = result.get('status')
         
         if status == 'COMPLETE':
-            query("UPDATE payments SET status='success' WHERE txn_id=%s", (txn_id,), commit=True)
+            query("UPDATE payments SET status='success' WHERE organization_id=%s AND txn_id=%s",
+                  (org_id, txn_id), commit=True)
             
             if payment.get('sale_id'):
-                query("UPDATE sales SET payment_status='paid' WHERE id=%s", (payment['sale_id'],), commit=True)
+                query("UPDATE sales SET payment_status='paid' WHERE id=%s AND organization_id=%s",
+                      (payment['sale_id'], org_id), commit=True)
             if payment.get('order_id'):
-                query("UPDATE orders SET payment_status='Paid' WHERE id=%s", (payment['order_id'],), commit=True)
+                query("UPDATE orders SET payment_status='Paid' WHERE id=%s AND organization_id=%s",
+                      (payment['order_id'], org_id), commit=True)
             
             # Send notification for successful payment
             send_payment_notification(
@@ -425,6 +460,7 @@ def esewa_verify(current_user):
                 method='esewa',
                 customer_name=current_user['username'],
                 user_id=current_user['id'],
+                org_id=org_id,
                 status='success'
             )
             
@@ -443,6 +479,7 @@ def esewa_verify(current_user):
                 method='esewa',
                 customer_name=current_user['username'],
                 user_id=current_user['id'],
+                org_id=org_id,
                 status='failed'
             )
             
@@ -456,10 +493,14 @@ def esewa_verify(current_user):
 
 @payments_bp.route('/stripe/create-intent', methods=['POST'])
 @token_required
+@tenant_required
 def stripe_create_intent(current_user):
     try:
         import stripe as stripe_lib
-        stripe_lib.api_key = 'sk_test_your_stripe_key_here'
+        stripe_lib.api_key = os.getenv('STRIPE_SECRET_KEY', '')
+        if not stripe_lib.api_key:
+            return jsonify({'error': 'Stripe is not configured'}), 503
+        org_id = organization_id(current_user)
         d = request.json
         amount_usd = float(d.get('amount', 0))
         
@@ -469,9 +510,9 @@ def stripe_create_intent(current_user):
         intent = stripe_lib.PaymentIntent.create(amount=int(amount_usd * 100), currency='usd')
         
         payment_id = query(
-            "INSERT INTO payments (txn_id, amount, method, description, status, sale_id, order_id, created_by) "
-            "VALUES (%s,%s,'card',%s,'pending',%s,%s,%s)",
-            (intent.id, amount_usd, d.get('description', 'Stripe payment'),
+            "INSERT INTO payments (organization_id, txn_id, amount, method, description, status, sale_id, order_id, created_by) "
+            "VALUES (%s,%s,%s,'card',%s,'pending',%s,%s,%s)",
+            (org_id, intent.id, amount_usd, d.get('description', 'Stripe payment'),
              d.get('sale_id'), d.get('order_id'), current_user['id']),
             commit=True
         )
@@ -489,23 +530,23 @@ def stripe_webhook():
         import stripe as stripe_lib
         payload = request.get_data(as_text=True)
         sig_header = request.headers.get('Stripe-Signature')
-        
-        # Verify webhook signature (in production)
-        # event = stripe_lib.Webhook.construct_event(payload, sig_header, endpoint_secret)
-        
-        event = jsonlib.loads(payload)
+        webhook_secret = os.getenv('STRIPE_WEBHOOK_SECRET', '')
+        if not webhook_secret:
+            return jsonify({'error': 'Stripe webhook is not configured'}), 503
+        event = stripe_lib.Webhook.construct_event(payload, sig_header, webhook_secret)
         
         if event.get('type') == 'payment_intent.succeeded':
             payment_intent = event['data']['object']
             intent_id = payment_intent['id']
             
             # Update payment status
-            query("UPDATE payments SET status='success' WHERE txn_id=%s", (intent_id,), commit=True)
-            
-            # Get payment details
             payment = query("SELECT * FROM payments WHERE txn_id=%s", (intent_id,), fetchone=True)
             
             if payment:
+                org_id = payment['organization_id']
+                query("UPDATE payments SET status='success' "
+                      "WHERE organization_id=%s AND txn_id=%s",
+                      (org_id, intent_id), commit=True)
                 # Send notification
                 send_payment_notification(
                     payment_id=payment['id'],
@@ -513,11 +554,13 @@ def stripe_webhook():
                     method='card',
                     customer_name='Customer',
                     user_id=payment['created_by'],
+                    org_id=org_id,
                     status='success'
                 )
                 
                 if payment.get('sale_id'):
-                    query("UPDATE sales SET payment_status='paid' WHERE id=%s", (payment['sale_id'],), commit=True)
+                    query("UPDATE sales SET payment_status='paid' WHERE id=%s AND organization_id=%s",
+                          (payment['sale_id'], org_id), commit=True)
                 if payment.get('order_id'):
                     query("UPDATE orders SET payment_status='Paid' WHERE id=%s", (payment['order_id'],), commit=True)
         

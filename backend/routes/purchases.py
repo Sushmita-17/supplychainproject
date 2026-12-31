@@ -2,11 +2,12 @@
 from flask import Blueprint, request, jsonify
 from db import query
 from auth_helper import token_required
+from tenant import organization_id, tenant_required
 
 purchases_bp = Blueprint('purchases', __name__)
 
 
-def send_purchase_order_notifications(purchase_id, customer_name, product_name, quantity, total_cost, supplier_id, product_id):
+def send_purchase_order_notifications(purchase_id, customer_name, product_name, quantity, total_cost, supplier_id, product_id, org_id):
     """Send notifications to Admin, Staff, and Supplier when a purchase order is created"""
     
     # Notification for Admin and Staff
@@ -15,40 +16,42 @@ def send_purchase_order_notifications(purchase_id, customer_name, product_name, 
     
     # Get all Admin and Staff users
     admin_staff_users = query("""
-        SELECT id FROM users WHERE role IN ('admin', 'staff')
-    """, fetchall=True)
+        SELECT id FROM users WHERE role IN ('admin', 'staff') AND organization_id=%s
+    """, (org_id,), fetchall=True)
     
     for user in admin_staff_users:
         query("""
-            INSERT INTO notifications (user_id, title, message, type, purchase_id, product_id, is_read, created_at)
-            VALUES (%s, %s, %s, 'purchase_order', %s, %s, 0, NOW())
-        """, (user['id'], admin_staff_title, admin_staff_message, purchase_id, product_id), commit=True)
+            INSERT INTO notifications (organization_id, user_id, title, message, type, purchase_id, product_id, is_read, created_at)
+            VALUES (%s, %s, %s, %s, 'purchase_order', %s, %s, 0, NOW())
+        """, (org_id, user['id'], admin_staff_title, admin_staff_message, purchase_id, product_id), commit=True)
     
     # Notification for Supplier
     if supplier_id:
         supplier_title = f"New Purchase Order for {product_name}"
         supplier_message = f"Customer {customer_name} has ordered {quantity} units of {product_name}. Total: ${total_cost:.2f}"
         query("""
-            INSERT INTO notifications (user_id, title, message, type, purchase_id, product_id, is_read, created_at)
-            VALUES (%s, %s, %s, 'purchase_order', %s, %s, 0, NOW())
-        """, (supplier_id, supplier_title, supplier_message, purchase_id, product_id), commit=True)
+            INSERT INTO notifications (organization_id, user_id, title, message, type, purchase_id, product_id, is_read, created_at)
+            VALUES (%s, %s, %s, %s, 'purchase_order', %s, %s, 0, NOW())
+        """, (org_id, supplier_id, supplier_title, supplier_message, purchase_id, product_id), commit=True)
     
     return len(admin_staff_users) + (1 if supplier_id else 0)
 
 
-def send_status_update_notification(purchase_id, customer_id, product_name, new_status):
+def send_status_update_notification(purchase_id, customer_id, product_name, new_status, org_id):
     """Send notification to customer when purchase order status is updated"""
     status_title = f"Purchase Order #{purchase_id} Status Updated"
     status_message = f"Your purchase order for {product_name} is now {new_status}"
     
     query("""
-        INSERT INTO notifications (user_id, title, message, type, purchase_id, is_read, created_at)
-        VALUES (%s, %s, %s, 'purchase_order', %s, 0, NOW())
-    """, (customer_id, status_title, status_message, purchase_id), commit=True)
+        INSERT INTO notifications (organization_id, user_id, title, message, type, purchase_id, is_read, created_at)
+        VALUES (%s, %s, %s, %s, 'purchase_order', %s, 0, NOW())
+    """, (org_id, customer_id, status_title, status_message, purchase_id), commit=True)
 
 
 @purchases_bp.route('/', methods=['GET'])
 @token_required
+@tenant_required
+@tenant_required
 def get_all(current_user):
     """Get all purchase orders"""
     user_role = current_user['role'].lower()
@@ -61,18 +64,21 @@ def get_all(current_user):
         LEFT JOIN suppliers s ON p.supplier_id = s.id
     """
     params = []
+    org_id = organization_id(current_user)
+    sql += " WHERE p.organization_id = %s"
+    params.append(org_id)
     
     # Filter based on role
     if user_role == 'customer':
-        sql += " WHERE p.created_by = %s"
+        sql += " AND p.created_by = %s"
         params.append(user_id)
     elif user_role == 'supplier':
-        sql += " WHERE p.supplier_id = %s"
+        sql += " AND p.supplier_id = %s"
         params.append(user_id)
     
     status = request.args.get('status')
     if status:
-        sql += " AND p.status = %s" if params else " WHERE p.status = %s"
+        sql += " AND p.status = %s"
         params.append(status)
     
     sql += " ORDER BY p.order_date DESC"
@@ -82,16 +88,18 @@ def get_all(current_user):
 
 @purchases_bp.route('/<int:id>', methods=['GET'])
 @token_required
+@tenant_required
 def get_one(current_user, id):
     """Get a single purchase order by ID"""
+    org_id = organization_id(current_user)
     item = query("""
         SELECT p.*, i.name AS product_name, s.name AS supplier_name, u.username AS customer_name
         FROM purchases p
         LEFT JOIN inventory i ON p.product_id = i.id
         LEFT JOIN suppliers s ON p.supplier_id = s.id
         LEFT JOIN users u ON p.created_by = u.id
-        WHERE p.id = %s
-    """, (id,), fetchone=True)
+        WHERE p.id = %s AND p.organization_id=%s
+    """, (id, org_id), fetchone=True)
     if not item:
         return jsonify({'error': 'Not found'}), 404
     return jsonify(item)
@@ -99,17 +107,20 @@ def get_one(current_user, id):
 
 @purchases_bp.route('/', methods=['POST'])
 @token_required
+@tenant_required
 def create(current_user):
     """Create a new purchase order"""
     d = request.json
+    org_id = organization_id(current_user)
     
     if not d.get('product_id') or not d.get('quantity'):
         return jsonify({'error': 'product_id and quantity required'}), 400
     
     # Get product details for notification
     product = query("""
-        SELECT id, name, supplier_id, cost FROM inventory WHERE id = %s AND is_active = 1
-    """, (d['product_id'],), fetchone=True)
+        SELECT id, name, supplier_id, cost FROM inventory
+        WHERE id = %s AND organization_id=%s AND is_active = 1
+    """, (d['product_id'], org_id), fetchone=True)
     
     if not product:
         return jsonify({'error': 'Product not found'}), 404
@@ -123,10 +134,11 @@ def create(current_user):
     # Create purchase order
     purchase_id = query("""
         INSERT INTO purchases
-        (product_id, supplier_id, quantity, unit_cost, total_cost,
+        (organization_id, product_id, supplier_id, quantity, unit_cost, total_cost,
          status, expected_delivery, created_by, notes)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     """, (
+        org_id,
         d['product_id'], 
         d.get('supplier_id', product['supplier_id'] if product else None), 
         quantity, 
@@ -146,7 +158,8 @@ def create(current_user):
         quantity=quantity,
         total_cost=total_cost,
         supplier_id=product['supplier_id'],
-        product_id=product['id']
+        product_id=product['id'],
+        org_id=org_id
     )
     
     return jsonify({'message': 'Purchase order created', 'id': purchase_id}), 201
@@ -154,9 +167,11 @@ def create(current_user):
 
 @purchases_bp.route('/<int:id>', methods=['PUT'])
 @token_required
+@tenant_required
 def update(current_user, id):
     """Update a purchase order (status, delivery dates, notes)"""
     d = request.json
+    org_id = organization_id(current_user)
     user_role = current_user['role'].lower()
     
     # Get current purchase details
@@ -165,8 +180,8 @@ def update(current_user, id):
         FROM purchases p
         LEFT JOIN inventory i ON p.product_id = i.id
         LEFT JOIN users u ON p.created_by = u.id
-        WHERE p.id = %s
-    """, (id,), fetchone=True)
+        WHERE p.id = %s AND p.organization_id=%s
+    """, (id, org_id), fetchone=True)
     
     if not purchase:
         return jsonify({'error': 'Purchase order not found'}), 404
@@ -177,8 +192,8 @@ def update(current_user, id):
         if not d.get('status'):
             return jsonify({'error': 'Supplier can only update status'}), 403
         query("""
-            UPDATE purchases SET status = %s WHERE id = %s
-        """, (d.get('status'), id), commit=True)
+            UPDATE purchases SET status = %s WHERE id = %s AND organization_id=%s
+        """, (d.get('status'), id, org_id), commit=True)
         
         # Notify customer about status change
         if purchase.get('created_by') and d.get('status') != purchase.get('status'):
@@ -186,7 +201,8 @@ def update(current_user, id):
                 purchase_id=id,
                 customer_id=purchase['created_by'],
                 product_name=purchase['product_name'],
-                new_status=d.get('status')
+                new_status=d.get('status'),
+                org_id=org_id
             )
     
     elif user_role == 'admin' or user_role == 'staff':
@@ -194,13 +210,13 @@ def update(current_user, id):
         query("""
             UPDATE purchases SET
             status = %s, expected_delivery = %s, actual_delivery = %s, notes = %s
-            WHERE id = %s
+            WHERE id = %s AND organization_id=%s
         """, (
             d.get('status', purchase.get('status')), 
             d.get('expected_delivery', purchase.get('expected_delivery')),
             d.get('actual_delivery', purchase.get('actual_delivery')), 
             d.get('notes', purchase.get('notes')), 
-            id
+            id, org_id
         ), commit=True)
         
         # Notify customer if status changed
@@ -209,7 +225,8 @@ def update(current_user, id):
                 purchase_id=id,
                 customer_id=purchase['created_by'],
                 product_name=purchase['product_name'],
-                new_status=d.get('status')
+                new_status=d.get('status'),
+                org_id=org_id
             )
     
     else:
@@ -220,9 +237,11 @@ def update(current_user, id):
 
 @purchases_bp.route('/<int:id>/status', methods=['PUT'])
 @token_required
+@tenant_required
 def update_status(current_user, id):
     """Update only the status of a purchase order (for suppliers)"""
     d = request.json
+    org_id = organization_id(current_user)
     new_status = d.get('status')
     
     if not new_status:
@@ -234,14 +253,15 @@ def update_status(current_user, id):
         FROM purchases p
         LEFT JOIN inventory i ON p.product_id = i.id
         LEFT JOIN users u ON p.created_by = u.id
-        WHERE p.id = %s
-    """, (id,), fetchone=True)
+        WHERE p.id = %s AND p.organization_id=%s
+    """, (id, org_id), fetchone=True)
     
     if not purchase:
         return jsonify({'error': 'Purchase order not found'}), 404
     
     # Update status
-    query("UPDATE purchases SET status = %s WHERE id = %s", (new_status, id), commit=True)
+    query("UPDATE purchases SET status = %s WHERE id = %s AND organization_id=%s",
+          (new_status, id, org_id), commit=True)
     
     # Notify customer
     if purchase.get('created_by'):
@@ -249,7 +269,8 @@ def update_status(current_user, id):
             purchase_id=id,
             customer_id=purchase['created_by'],
             product_name=purchase['product_name'],
-            new_status=new_status
+            new_status=new_status,
+            org_id=org_id
         )
     
     return jsonify({'message': f'Status updated to {new_status}'}), 200

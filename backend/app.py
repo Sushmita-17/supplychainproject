@@ -8,7 +8,7 @@ load_dotenv(Path(__file__).resolve().parent / '.env')
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 from config import get_required_env
-from security import secure_headers, ip_filter
+from middleware import secure_headers, ip_filter
 from swagger_config import SWAGGER_CONFIG, SWAGGER_PATHS
 
 from routes.auth import auth_bp

@@ -4,6 +4,7 @@ from functools import wraps
 from flask import Blueprint, request, jsonify
 from db import query
 from auth_helper import token_required
+from tenant import organization_id, tenant_required
 
 customers_bp = Blueprint('customers', __name__)
 
@@ -28,20 +29,24 @@ def admin_or_staff(f):
     return decorated
 @customers_bp.route('/', methods=['GET'])
 @token_required
+@tenant_required
 @admin_or_staff
 def get_all(current_user):
-    
-    items = query("SELECT * FROM customers ORDER BY name")
+    org_id = organization_id(current_user)
+    items = query("SELECT * FROM customers WHERE organization_id=%s ORDER BY name", (org_id,))
     return jsonify({'items': items or [], 'total': len(items or [])})
 
 
 #  GET ONE CUSTOMER — admin & staff only 
 @customers_bp.route('/<int:id>', methods=['GET'])
 @token_required
+@tenant_required
 @admin_or_staff
 def get_one(current_user, id):
+    org_id = organization_id(current_user)
     item = query(
-        "SELECT * FROM v_customer_summary WHERE id=%s", (id,), fetchone=True
+        "SELECT * FROM v_customer_summary WHERE id=%s AND organization_id=%s",
+        (id, org_id), fetchone=True
     )
     if not item:
         return jsonify({'error': 'Not found'}), 404
@@ -51,16 +56,19 @@ def get_one(current_user, id):
 
 @customers_bp.route('/', methods=['POST'])
 @token_required
+@tenant_required
 @admin_or_staff
 def create(current_user):
     d = request.json
+    org_id = organization_id(current_user)
     if not d or not d.get('name'):
         return jsonify({'error': 'Name required'}), 400
 
     uid = query("""
-        INSERT INTO customers (name, email, phone, address, customer_type)
-        VALUES (%s, %s, %s, %s, %s)
+        INSERT INTO customers (organization_id, name, email, phone, address, customer_type)
+        VALUES (%s, %s, %s, %s, %s, %s)
     """, (
+        org_id,
         d['name'],
         d.get('email', ''),
         d.get('phone', ''),
@@ -71,10 +79,13 @@ def create(current_user):
     return jsonify({'message': 'Customer created', 'id': uid}), 201
 @customers_bp.route('/<int:id>', methods=['PUT'])
 @token_required
+@tenant_required
 @admin_only
 def update(current_user, id):
+    org_id = organization_id(current_user)
     existing = query(
-        "SELECT * FROM customers WHERE id=%s", (id,), fetchone=True
+        "SELECT * FROM customers WHERE id=%s AND organization_id=%s",
+        (id, org_id), fetchone=True
     )
     if not existing:
         return jsonify({'error': 'Customer not found'}), 404
@@ -87,55 +98,65 @@ def update(current_user, id):
             phone         = %s,
             address       = %s,
             customer_type = %s
-        WHERE id = %s
+        WHERE id = %s AND organization_id = %s
     """, (
         d.get('name',          existing['name']),
         d.get('email',         existing['email']),
         d.get('phone',         existing['phone']),
         d.get('address',       existing['address']),
         d.get('customer_type', existing['customer_type']),
-        id
+        id, org_id
     ), commit=True)
 
     return jsonify({'message': 'Customer updated'})
 
 @customers_bp.route('/<int:id>', methods=['DELETE'])
 @token_required
+@tenant_required
 @admin_only
 def delete(current_user, id):
+    org_id = organization_id(current_user)
     existing = query(
-        "SELECT * FROM customers WHERE id=%s", (id,), fetchone=True
+        "SELECT * FROM customers WHERE id=%s AND organization_id=%s",
+        (id, org_id), fetchone=True
     )
     if not existing:
         return jsonify({'error': 'Customer not found'}), 404
 
     active_sales = query("""
         SELECT COUNT(*) AS cnt FROM sales
-        WHERE customer_id = %s AND payment_status != 'paid'
-    """, (id,), fetchone=True)
+        WHERE customer_id = %s AND organization_id=%s AND payment_status != 'paid'
+    """, (id, org_id), fetchone=True)
 
     if active_sales and active_sales['cnt'] > 0:
         return jsonify({
             'error': f"Cannot delete — customer has {active_sales['cnt']} unpaid sale(s). Resolve them first."
         }), 400
 
-    query("DELETE FROM customers WHERE id=%s", (id,), commit=True)
+    query("DELETE FROM customers WHERE id=%s AND organization_id=%s",
+          (id, org_id), commit=True)
     return jsonify({'message': 'Customer deleted'})
 
 @customers_bp.route('/summary', methods=['GET'])
 @token_required
+@tenant_required
 @admin_or_staff
 def summary(current_user):
+    org_id = organization_id(current_user)
     items = query(
-        "SELECT * FROM v_customer_summary ORDER BY total_spent DESC"
+        "SELECT * FROM v_customer_summary WHERE organization_id=%s ORDER BY total_spent DESC",
+        (org_id,)
     )
     return jsonify({'items': items or []})
 @customers_bp.route('/<int:id>/history', methods=['GET'])
 @token_required
+@tenant_required
 @admin_or_staff
 def purchase_history(current_user, id):
+    org_id = organization_id(current_user)
     customer = query(
-        "SELECT * FROM customers WHERE id=%s", (id,), fetchone=True
+        "SELECT * FROM customers WHERE id=%s AND organization_id=%s",
+        (id, org_id), fetchone=True
     )
     if not customer:
         return jsonify({'error': 'Customer not found'}), 404
@@ -147,9 +168,9 @@ def purchase_history(current_user, id):
         FROM sales s
         LEFT JOIN inventory i ON s.product_id = i.id
         LEFT JOIN payments  p ON p.sale_id    = s.id
-        WHERE s.customer_id = %s
+        WHERE s.customer_id = %s AND s.organization_id=%s
         ORDER BY s.sale_date DESC
-    """, (id,))
+    """, (id, org_id))
 
     totals = query("""
         SELECT
@@ -160,8 +181,8 @@ def purchase_history(current_user, id):
             COALESCE(SUM(CASE WHEN payment_status != 'paid'
             THEN total_amount ELSE 0 END), 0) AS unpaid
         FROM sales
-        WHERE customer_id = %s
-    """, (id,), fetchone=True)
+        WHERE customer_id = %s AND organization_id=%s
+    """, (id, org_id), fetchone=True)
 
     return jsonify({
         'customer':     customer,

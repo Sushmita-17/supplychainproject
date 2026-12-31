@@ -3,7 +3,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from flask import Blueprint, request, jsonify
 from auth_helper import token_required
 from mcp_server import mcp_server
-from security import require_api_key, audit_log
+from middleware import require_api_key, audit_log
 
 mcp_bp = Blueprint('mcp', __name__)
 

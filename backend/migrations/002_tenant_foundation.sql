@@ -64,57 +64,69 @@ WHERE organization_id IS NOT NULL;
 SET @tenant_tables = 'inventory|purchases|sales|shipments|customers|payments|invoices|notifications|orders|vendors|suppliers';
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='inventory'),
-    'ALTER TABLE inventory ADD COLUMN organization_id INT NULL, ADD INDEX idx_inventory_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='inventory' AND column_name='organization_id'),
+       'SELECT 1',
+       'ALTER TABLE inventory ADD COLUMN organization_id INT NULL, ADD INDEX idx_inventory_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='purchases'),
-    'ALTER TABLE purchases ADD COLUMN organization_id INT NULL, ADD INDEX idx_purchases_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='purchases' AND column_name='organization_id'), 'SELECT 1',
+       'ALTER TABLE purchases ADD COLUMN organization_id INT NULL, ADD INDEX idx_purchases_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='sales'),
-    'ALTER TABLE sales ADD COLUMN organization_id INT NULL, ADD INDEX idx_sales_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='sales' AND column_name='organization_id'), 'SELECT 1',
+       'ALTER TABLE sales ADD COLUMN organization_id INT NULL, ADD INDEX idx_sales_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='shipments'),
-    'ALTER TABLE shipments ADD COLUMN organization_id INT NULL, ADD INDEX idx_shipments_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='shipments' AND column_name='organization_id'), 'SELECT 1',
+       'ALTER TABLE shipments ADD COLUMN organization_id INT NULL, ADD INDEX idx_shipments_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='customers'),
-    'ALTER TABLE customers ADD COLUMN organization_id INT NULL, ADD INDEX idx_customers_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='customers' AND column_name='organization_id'), 'SELECT 1',
+       'ALTER TABLE customers ADD COLUMN organization_id INT NULL, ADD INDEX idx_customers_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='payments'),
-    'ALTER TABLE payments ADD COLUMN organization_id INT NULL, ADD INDEX idx_payments_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='payments' AND column_name='organization_id'), 'SELECT 1',
+       'ALTER TABLE payments ADD COLUMN organization_id INT NULL, ADD INDEX idx_payments_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='invoices'),
-    'ALTER TABLE invoices ADD COLUMN organization_id INT NULL, ADD INDEX idx_invoices_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='invoices' AND column_name='organization_id'), 'SELECT 1',
+       'ALTER TABLE invoices ADD COLUMN organization_id INT NULL, ADD INDEX idx_invoices_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='notifications'),
-    'ALTER TABLE notifications ADD COLUMN organization_id INT NULL, ADD INDEX idx_notifications_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='notifications' AND column_name='organization_id'), 'SELECT 1',
+       'ALTER TABLE notifications ADD COLUMN organization_id INT NULL, ADD INDEX idx_notifications_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='orders'),
-    'ALTER TABLE orders ADD COLUMN organization_id INT NULL, ADD INDEX idx_orders_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='orders' AND column_name='organization_id'), 'SELECT 1',
+       'ALTER TABLE orders ADD COLUMN organization_id INT NULL, ADD INDEX idx_orders_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='vendors'),
-    'ALTER TABLE vendors ADD COLUMN organization_id INT NULL, ADD INDEX idx_vendors_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='vendors' AND column_name='organization_id'), 'SELECT 1',
+       'ALTER TABLE vendors ADD COLUMN organization_id INT NULL, ADD INDEX idx_vendors_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 
 SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='suppliers'),
-    'ALTER TABLE suppliers ADD COLUMN organization_id INT NULL, ADD INDEX idx_suppliers_organization (organization_id)',
+    IF(EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='suppliers' AND column_name='organization_id'), 'SELECT 1',
+       'ALTER TABLE suppliers ADD COLUMN organization_id INT NULL, ADD INDEX idx_suppliers_organization (organization_id)'),
     'SELECT 1');
 PREPARE tenant_stmt FROM @sql; EXECUTE tenant_stmt; DEALLOCATE PREPARE tenant_stmt;
 

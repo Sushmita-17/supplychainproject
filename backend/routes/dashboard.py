@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from flask import Blueprint, jsonify, request
 from db import query
 from auth_helper import token_required, role_required
+from tenant import organization_id, tenant_required
 from datetime import datetime, timedelta
 
 dashboard_bp = Blueprint('dashboard', __name__)
@@ -17,9 +18,10 @@ def get_dashboard_data(current_user):
     Returns dashboard data for the logged-in user
     """
     user_id = current_user['id']
+    org_id = organization_id(current_user)
     user_role = current_user['role'].lower() if current_user['role'] else 'staff'
     
-    inventory_exists = query("SELECT COUNT(*) FROM inventory", fetchone=True)
+    inventory_exists = query("SELECT COUNT(*) FROM inventory WHERE organization_id=%s", (org_id,), fetchone=True)
     
     total_products = 0
     low_stock = 0
@@ -27,20 +29,22 @@ def get_dashboard_data(current_user):
     
     if inventory_exists:
         total_products_query = query(
-            "SELECT COUNT(*) AS cnt FROM inventory WHERE is_active = 1", 
-            fetchone=True
+            "SELECT COUNT(*) AS cnt FROM inventory WHERE is_active = 1 AND organization_id=%s",
+            (org_id,), fetchone=True
         )
         total_products = total_products_query['cnt'] if total_products_query else 0
         
         low_stock_query = query(
-            "SELECT COUNT(*) AS cnt FROM inventory WHERE stock_quantity <= reorder_point AND is_active = 1", 
-            fetchone=True
+            "SELECT COUNT(*) AS cnt FROM inventory WHERE stock_quantity <= reorder_point "
+            "AND is_active = 1 AND organization_id=%s",
+            (org_id,), fetchone=True
         )
         low_stock = low_stock_query['cnt'] if low_stock_query else 0
         
         total_value_query = query(
-            "SELECT COALESCE(SUM(stock_quantity * price), 0) AS total FROM inventory WHERE is_active = 1", 
-            fetchone=True
+            "SELECT COALESCE(SUM(stock_quantity * price), 0) AS total FROM inventory "
+            "WHERE is_active = 1 AND organization_id=%s",
+            (org_id,), fetchone=True
         )
         total_value = total_value_query['total'] if total_value_query else 0
     
@@ -51,9 +55,9 @@ def get_dashboard_data(current_user):
     sales_today_query = query(
         """
         SELECT COALESCE(SUM(total_amount), 0) AS revenue, COUNT(*) AS orders 
-        FROM sales WHERE DATE(sale_date) = %s
+        FROM sales WHERE organization_id=%s AND DATE(sale_date) = %s
         """, 
-        (today,), 
+        (org_id, today),
         fetchone=True
     )
     
@@ -65,9 +69,9 @@ def get_dashboard_data(current_user):
     sales_month_query = query(
         """
         SELECT COALESCE(SUM(total_amount), 0) AS revenue, COUNT(*) AS orders 
-        FROM sales WHERE sale_date >= %s
+        FROM sales WHERE organization_id=%s AND sale_date >= %s
         """, 
-        (first_day,), 
+        (org_id, first_day),
         fetchone=True
     )
     
@@ -77,26 +81,30 @@ def get_dashboard_data(current_user):
         sales_month = {'revenue': 0, 'orders': 0}
     
     total_revenue_query = query(
-        "SELECT COALESCE(SUM(total_amount), 0) AS total FROM sales", 
+        "SELECT COALESCE(SUM(total_amount), 0) AS total FROM sales WHERE organization_id=%s",
+        (org_id,),
         fetchone=True
     )
     total_revenue = total_revenue_query['total'] if total_revenue_query else 0
     
     total_profit_query = query(
-        "SELECT COALESCE(SUM(profit), 0) AS total FROM sales", 
+        "SELECT COALESCE(SUM(profit), 0) AS total FROM sales WHERE organization_id=%s",
+        (org_id,),
         fetchone=True
     )
     total_profit = total_profit_query['total'] if total_profit_query else 0
     
     pending_orders_query = query(
-        "SELECT COUNT(*) AS cnt FROM purchases WHERE status = 'Pending'", 
+        "SELECT COUNT(*) AS cnt FROM purchases WHERE organization_id=%s AND status = 'Pending'",
+        (org_id,),
         fetchone=True
     )
     pending_orders = pending_orders_query['cnt'] if pending_orders_query else 0
     
     unread_notifs_query = query(
-        "SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = %s AND is_read = 0", 
-        (user_id,), 
+        "SELECT COUNT(*) AS cnt FROM notifications "
+        "WHERE organization_id=%s AND user_id = %s AND is_read = 0",
+        (org_id, user_id),
         fetchone=True
     )
     unread_notifs = unread_notifs_query['cnt'] if unread_notifs_query else 0
@@ -106,17 +114,18 @@ def get_dashboard_data(current_user):
                i.name AS product_name, i.category, i.brand
         FROM sales s
         LEFT JOIN inventory i ON s.product_id = i.id
+        WHERE s.organization_id = %s
         ORDER BY s.sale_date DESC 
         LIMIT 8
-    """) or []
+    """, (org_id,)) or []
     
     low_stock_items = query("""
         SELECT id, name, category, brand, stock_quantity, reorder_point, price, sku
         FROM inventory 
-        WHERE stock_quantity <= reorder_point AND is_active = 1 
+        WHERE organization_id=%s AND stock_quantity <= reorder_point AND is_active = 1
         ORDER BY stock_quantity ASC 
         LIMIT 10
-    """) or []
+    """, (org_id,)) or []
     
     top_categories = query("""
         SELECT 
@@ -125,11 +134,11 @@ def get_dashboard_data(current_user):
             COALESCE(SUM(s.quantity), 0) AS units
         FROM inventory i
         LEFT JOIN sales s ON i.id = s.product_id AND s.sale_date >= %s
-        WHERE i.is_active = 1
+        WHERE i.is_active = 1 AND i.organization_id=%s
         GROUP BY i.category
         ORDER BY revenue DESC 
         LIMIT 5
-    """, (thirty_days_ago,)) or []
+    """, (org_id, thirty_days_ago,)) or []
     
     response = {
         'inventory': {
@@ -160,6 +169,7 @@ def get_dashboard_data(current_user):
 
 @dashboard_bp.route('/', methods=['GET'])
 @token_required
+@tenant_required
 def get_dashboard(current_user):
     data = get_dashboard_data(current_user)
     return jsonify(data)
@@ -167,20 +177,23 @@ def get_dashboard(current_user):
 
 @dashboard_bp.route('/admin', methods=['GET'])
 @role_required('admin')
+@tenant_required
 def get_admin_dashboard(current_user):
     basic_data = get_dashboard_data(current_user)
+    org_id = organization_id(current_user)
     
     recent_users = query("""
         SELECT id, username, full_name, email, role, created_at
         FROM users
+        WHERE organization_id=%s
         ORDER BY created_at DESC
         LIMIT 5
-    """) or []
+    """, (org_id,)) or []
     
-    total_users = query("SELECT COUNT(*) as count FROM users", fetchone=True)
-    total_suppliers = query("SELECT COUNT(*) as count FROM users WHERE role = 'supplier'", fetchone=True)
-    total_customers = query("SELECT COUNT(*) as count FROM users WHERE role = 'customer'", fetchone=True)
-    total_staff = query("SELECT COUNT(*) as count FROM users WHERE role = 'staff'", fetchone=True)
+    total_users = query("SELECT COUNT(*) as count FROM users WHERE organization_id=%s", (org_id,), fetchone=True)
+    total_suppliers = query("SELECT COUNT(*) as count FROM users WHERE organization_id=%s AND role='supplier'", (org_id,), fetchone=True)
+    total_customers = query("SELECT COUNT(*) as count FROM users WHERE organization_id=%s AND role='customer'", (org_id,), fetchone=True)
+    total_staff = query("SELECT COUNT(*) as count FROM users WHERE organization_id=%s AND role='staff'", (org_id,), fetchone=True)
     
     response = {
         **basic_data,
@@ -198,33 +211,35 @@ def get_admin_dashboard(current_user):
 
 @dashboard_bp.route('/supplier', methods=['GET'])
 @role_required('supplier')
+@tenant_required
 def get_supplier_dashboard(current_user):
     user_id = current_user['id']
+    org_id = organization_id(current_user)
     
     my_products_query = query("""
         SELECT COUNT(*) as count FROM inventory 
-        WHERE supplier_id = %s AND is_active = 1
-    """, (user_id,), fetchone=True)
+        WHERE organization_id=%s AND supplier_id = %s AND is_active = 1
+    """, (org_id, user_id), fetchone=True)
     my_products = my_products_query['count'] if my_products_query else 0
     
     purchase_orders_query = query("""
         SELECT COUNT(*) as count FROM purchases 
-        WHERE supplier_id = %s AND status != 'Delivered'
-    """, (user_id,), fetchone=True)
+        WHERE organization_id=%s AND supplier_id = %s AND status != 'Delivered'
+    """, (org_id, user_id), fetchone=True)
     purchase_orders = purchase_orders_query['count'] if purchase_orders_query else 0
     
     supplier_revenue_query = query("""
         SELECT COALESCE(SUM(s.total_amount), 0) as total 
         FROM sales s
         JOIN inventory i ON s.product_id = i.id
-        WHERE i.supplier_id = %s
-    """, (user_id,), fetchone=True)
+        WHERE s.organization_id=%s AND i.organization_id=%s AND i.supplier_id=%s
+    """, (org_id, org_id, user_id), fetchone=True)
     supplier_revenue = float(supplier_revenue_query['total']) if supplier_revenue_query else 0
     
     shipments_query = query("""
         SELECT COUNT(*) as count FROM shipments 
-        WHERE supplier_id = %s AND status = 'In Transit'
-    """, (user_id,), fetchone=True)
+        WHERE organization_id=%s AND supplier_id = %s AND status = 'In Transit'
+    """, (org_id, user_id), fetchone=True)
     shipments = shipments_query['count'] if shipments_query else 0
     
     return jsonify({
@@ -237,15 +252,17 @@ def get_supplier_dashboard(current_user):
 
 @dashboard_bp.route('/customer', methods=['GET'])
 @role_required('customer')
+@tenant_required
 def get_customer_dashboard(current_user):
     """Dashboard endpoint for customers only - FIXED (removed status column)"""
     user_id = current_user['id']
+    org_id = organization_id(current_user)
     
     try:
         # Get customer's orders count
         my_orders_query = query("""
-            SELECT COUNT(*) as count FROM sales WHERE customer_id = %s
-        """, (user_id,), fetchone=True)
+            SELECT COUNT(*) as count FROM sales WHERE organization_id=%s AND customer_id = %s
+        """, (org_id, user_id), fetchone=True)
         my_orders = my_orders_query['count'] if my_orders_query else 0
         
         # Get wishlist count
@@ -271,8 +288,9 @@ def get_customer_dashboard(current_user):
         
         # Get total spent
         total_spent_query = query("""
-            SELECT COALESCE(SUM(total_amount), 0) as total FROM sales WHERE customer_id = %s
-        """, (user_id,), fetchone=True)
+            SELECT COALESCE(SUM(total_amount), 0) as total FROM sales
+            WHERE organization_id=%s AND customer_id = %s
+        """, (org_id, user_id), fetchone=True)
         total_spent = float(total_spent_query['total']) if total_spent_query else 0
         
         return jsonify({

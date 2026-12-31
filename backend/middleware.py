@@ -1,6 +1,198 @@
-from functools import wraps
-from flask import request, jsonify
 import re
+import os
+import time
+import hashlib
+import hmac
+import secrets
+from functools import wraps
+from collections import defaultdict
+from datetime import datetime
+
+from flask import request, jsonify, g
+
+
+rate_limit_store = defaultdict(list)
+api_keys = {}
+audit_logs = []
+IP_WHITELIST = [item.strip() for item in os.getenv('IP_WHITELIST', '').split(',') if item.strip()]
+IP_BLACKLIST = [item.strip() for item in os.getenv('IP_BLACKLIST', '').split(',') if item.strip()]
+
+
+class RateLimiter:
+    def __init__(self, max_requests=100, window_seconds=60):
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+
+    def is_allowed(self, identifier):
+        now = time.time()
+        window_start = now - self.window_seconds
+        rate_limit_store[identifier] = [
+            timestamp for timestamp in rate_limit_store[identifier]
+            if timestamp > window_start
+        ]
+        if len(rate_limit_store[identifier]) >= self.max_requests:
+            return False
+        rate_limit_store[identifier].append(now)
+        return True
+
+    def get_remaining(self, identifier):
+        now = time.time()
+        window_start = now - self.window_seconds
+        rate_limit_store[identifier] = [
+            timestamp for timestamp in rate_limit_store[identifier]
+            if timestamp > window_start
+        ]
+        return self.max_requests - len(rate_limit_store[identifier])
+
+
+def rate_limit(max_requests=100, window_seconds=60):
+    limiter = RateLimiter(max_requests, window_seconds)
+
+    def decorator(f):
+        @wraps(f)
+        def decorated_function(*args, **kwargs):
+            identifier = request.remote_addr
+            if hasattr(g, 'user') and g.user:
+                identifier = f"user_{g.user.get('id', identifier)}"
+            if not limiter.is_allowed(identifier):
+                return jsonify({'error': 'Rate limit exceeded', 'retry_after': window_seconds}), 429
+            response = f(*args, **kwargs)
+            if hasattr(response, 'headers'):
+                response.headers['X-RateLimit-Limit'] = str(max_requests)
+                response.headers['X-RateLimit-Remaining'] = str(limiter.get_remaining(identifier))
+                response.headers['X-RateLimit-Reset'] = str(int(time.time() + window_seconds))
+            return response
+        return decorated_function
+    return decorator
+
+
+class APIKeyManager:
+    @staticmethod
+    def generate_api_key(user_id, permissions=None):
+        key = f"scm_{secrets.token_urlsafe(32)}"
+        key_hash = hashlib.sha256(key.encode()).hexdigest()
+        api_keys[key_hash] = {
+            'user_id': user_id,
+            'permissions': permissions or ['read', 'write'],
+            'created_at': datetime.now().isoformat(),
+            'is_active': True,
+        }
+        return key
+
+    @staticmethod
+    def validate_api_key(key):
+        if not key:
+            return None
+        key_hash = hashlib.sha256(key.encode()).hexdigest()
+        key_data = api_keys.get(key_hash)
+        return key_data if key_data and key_data['is_active'] else None
+
+    @staticmethod
+    def revoke_api_key(key):
+        key_hash = hashlib.sha256(key.encode()).hexdigest()
+        if key_hash in api_keys:
+            api_keys[key_hash]['is_active'] = False
+            return True
+        return False
+
+
+def require_api_key(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        api_key = request.headers.get('X-API-Key')
+        if not api_key:
+            return jsonify({'error': 'API key required'}), 401
+        key_data = APIKeyManager.validate_api_key(api_key)
+        if not key_data:
+            return jsonify({'error': 'Invalid or expired API key'}), 401
+        g.api_key_data = key_data
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+class AuditLogger:
+    @staticmethod
+    def log(event_type, user_id=None, details=None, ip_address=None):
+        log_entry = {
+            'timestamp': datetime.now().isoformat(),
+            'event_type': event_type,
+            'user_id': user_id,
+            'details': details,
+            'ip_address': ip_address or request.remote_addr,
+            'user_agent': request.headers.get('User-Agent'),
+            'endpoint': request.endpoint,
+        }
+        audit_logs.append(log_entry)
+        if len(audit_logs) > 1000:
+            audit_logs.pop(0)
+        return log_entry
+
+    @staticmethod
+    def get_logs(limit=100):
+        return audit_logs[-limit:]
+
+
+def audit_log(event_type):
+    def decorator(f):
+        @wraps(f)
+        def decorated_function(*args, **kwargs):
+            user_id = None
+            if hasattr(g, 'user') and g.user:
+                user_id = g.user.get('id')
+            AuditLogger.log(event_type, user_id=user_id, details={'function': f.__name__}, ip_address=request.remote_addr)
+            try:
+                return f(*args, **kwargs)
+            except Exception as error:
+                AuditLogger.log(f"{event_type}_error", user_id=user_id,
+                                details={'function': f.__name__, 'error': str(error)},
+                                ip_address=request.remote_addr)
+                raise
+        return decorated_function
+    return decorator
+
+
+class IPFilter:
+    @staticmethod
+    def is_allowed(ip_address):
+        if IP_BLACKLIST and ip_address in IP_BLACKLIST:
+            return False
+        if IP_WHITELIST:
+            return ip_address in IP_WHITELIST
+        return True
+
+
+def ip_filter(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        ip_address = request.remote_addr
+        if not IPFilter.is_allowed(ip_address):
+            AuditLogger.log('ip_blocked', details={'ip': ip_address}, ip_address=ip_address)
+            return jsonify({'error': 'IP address not allowed'}), 403
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+class SecureHeaders:
+    @staticmethod
+    def add_headers(response):
+        headers = {
+            'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'DENY',
+            'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+            'Content-Security-Policy': "default-src 'self'",
+            'Referrer-Policy': 'strict-origin-when-cross-origin',
+            'Permissions-Policy': 'geolocation=(), microphone=(), camera=()',
+        }
+        for header, value in headers.items():
+            response.headers[header] = value
+        return response
+
+
+def secure_headers(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        return SecureHeaders.add_headers(f(*args, **kwargs))
+    return decorated_function
 
 def validate_input(data, required_fields):
     """Validate required fields in request data"""

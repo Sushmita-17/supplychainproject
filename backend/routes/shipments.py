@@ -3,6 +3,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from flask import Blueprint, request, jsonify
 from db import query
 from auth_helper import token_required
+from tenant import organization_id, tenant_required
 
 shipments_bp = Blueprint('shipments', __name__)
 
@@ -23,35 +24,46 @@ NEPAL_CITIES = {
 
 @shipments_bp.route('/', methods=['GET'])
 @token_required
+@tenant_required
 def get_all(current_user):                          # ← added
+    org_id = organization_id(current_user)
     status = request.args.get('status')
-    sql = "SELECT * FROM v_shipment_tracking"
-    params = []
+    sql = "SELECT * FROM shipments WHERE organization_id=%s"
+    params = [org_id]
     if status:
-        sql += " WHERE status=%s"; params.append(status)
+        sql += " AND status=%s"; params.append(status)
     sql += " ORDER BY created_at DESC"
     items = query(sql, params)
     return jsonify({'items': items, 'total': len(items)})
 
 @shipments_bp.route('/<int:id>', methods=['GET'])
 @token_required
+@tenant_required
 def get_one(current_user, id):                      # ← added
-    item = query("SELECT * FROM v_shipment_tracking WHERE id=%s", (id,), fetchone=True)
+    org_id = organization_id(current_user)
+    item = query("SELECT * FROM shipments WHERE id=%s AND organization_id=%s",
+                 (id, org_id), fetchone=True)
     if not item: return jsonify({'error': 'Not found'}), 404
     return jsonify(item)
 
 @shipments_bp.route('/', methods=['POST'])
 @token_required
+@tenant_required
 def create(current_user):                           # ← added
     d = request.json
+    org_id = organization_id(current_user)
     if not d.get('purchase_id'): return jsonify({'error': 'purchase_id required'}), 400
+    purchase = query("SELECT id FROM purchases WHERE id=%s AND organization_id=%s",
+                     (d['purchase_id'], org_id), fetchone=True)
+    if not purchase:
+        return jsonify({'error': 'Purchase order not found'}), 404
     uid = query("""
         INSERT INTO shipments
-        (purchase_id, tracking_number, carrier, from_city, to_city,
+        (organization_id, purchase_id, tracking_number, carrier, from_city, to_city,
          status, shipped_date, estimated_delivery, notes)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
     """, (
-        d['purchase_id'], d.get('tracking_number',''), d.get('carrier',''),
+        org_id, d['purchase_id'], d.get('tracking_number',''), d.get('carrier',''),
         d.get('from_city','Kathmandu'), d.get('to_city','Kathmandu'),
         d.get('status','Processing'), d.get('shipped_date'),
         d.get('estimated_delivery'), d.get('notes','')
@@ -60,16 +72,22 @@ def create(current_user):                           # ← added
 
 @shipments_bp.route('/<int:id>', methods=['PUT'])
 @token_required
+@tenant_required
 def update(current_user, id):                       # ← added
     d = request.json
-    query("UPDATE shipments SET status=%s, actual_delivery=%s, notes=%s WHERE id=%s",
-          (d.get('status'), d.get('actual_delivery'), d.get('notes'), id), commit=True)
+    org_id = organization_id(current_user)
+    query("UPDATE shipments SET status=%s, actual_delivery=%s, notes=%s "
+          "WHERE id=%s AND organization_id=%s",
+          (d.get('status'), d.get('actual_delivery'), d.get('notes'), id, org_id), commit=True)
     return jsonify({'message': 'Updated'})
 
 @shipments_bp.route('/<int:id>', methods=['DELETE'])
 @token_required
+@tenant_required
 def delete(current_user, id):                       # ← added
-    query("DELETE FROM shipments WHERE id=%s", (id,), commit=True)
+    org_id = organization_id(current_user)
+    query("DELETE FROM shipments WHERE id=%s AND organization_id=%s",
+          (id, org_id), commit=True)
     return jsonify({'message': 'Deleted'})
 
 @shipments_bp.route('/cities', methods=['GET'])
@@ -79,7 +97,9 @@ def get_cities(current_user):                       # ← added
 
 @shipments_bp.route('/live-tracking', methods=['GET'])
 @token_required
+@tenant_required
 def live_tracking(current_user):                    # ← added
+    org_id = organization_id(current_user)
     shipments = query("""
         SELECT sh.id, sh.tracking_number, sh.carrier,
                sh.from_city, sh.to_city, sh.status,
@@ -91,9 +111,9 @@ def live_tracking(current_user):                    # ← added
         JOIN purchases p ON sh.purchase_id = p.id
         JOIN inventory i ON p.product_id = i.id
         LEFT JOIN suppliers su ON p.supplier_id = su.id
-        WHERE sh.status NOT IN ('Delivered','Cancelled')
+        WHERE sh.organization_id=%s AND sh.status NOT IN ('Delivered','Cancelled')
         ORDER BY sh.created_at DESC
-    """)
+    """, (org_id,))
 
     result = []
     for s in shipments:

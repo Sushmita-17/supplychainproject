@@ -5,12 +5,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import AuthShell from '../components/AuthShell';
 import API from '../utils/api';
 
-// Public registration only allows business buyer, supplier, or staff onboarding.
+// Public registration only allows business buyers and suppliers.
 // Admin accounts must be granted by an existing administrator.
 const ACCOUNT_TYPES = [
   { value: 'customer', label: 'Buyer / Distributor' },
   { value: 'supplier', label: 'Supplier / Vendor' },
-  { value: 'staff', label: 'Team Staff' },
 ];
 
 export default function Register() {
@@ -34,8 +33,8 @@ export default function Register() {
     e.preventDefault();
     setErrorMsg('');
 
-    if (form.password.length < 6) {
-      setErrorMsg('Password must be at least 6 characters.');
+    if (form.password.length < 8) {
+      setErrorMsg('Password must be at least 8 characters.');
       return;
     }
     if (form.password !== confirmPassword) {
@@ -179,7 +178,7 @@ export default function Register() {
                 required
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder="Min 6 chars"
+                placeholder="Min 8 chars"
               />
               <button type="button" onClick={() => setShowPassword((v) => !v)} style={s.eyeBtn}>
                 {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}

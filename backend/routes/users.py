@@ -141,9 +141,13 @@ def change_password(current_user, id):
     if user_role != 'admin' and user_id != id:
         return jsonify({'error': 'Unauthorized'}), 403
     
-    d = request.json
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
     if not d.get('password'):
         return jsonify({'error': 'Password required'}), 400
+    if len(d['password']) < 8:
+        return jsonify({'error': 'Password must be at least 8 characters'}), 400
     
     hashed = generate_password_hash(d['password'])
     query("UPDATE users SET password_hash=%s WHERE id=%s", (hashed, id), commit=True)

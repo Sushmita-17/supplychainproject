@@ -13,17 +13,20 @@ auth_bp = Blueprint('auth', __name__)
 
 @auth_bp.route('/register', methods=['POST'])
 def register():
-    d = request.json
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
     if not d.get('username') or not d.get('password') or not d.get('email'):
         return jsonify({'error': 'Username, email and password required'}), 400
+    if len(d['password']) < 8:
+        return jsonify({'error': 'Password must be at least 8 characters'}), 400
     existing = query("SELECT id FROM users WHERE username=%s OR email=%s",
                      (d['username'], d['email']), fetchone=True)
     if existing:
         return jsonify({'error': 'Username or email already exists'}), 409
-    allowed_signup_roles = {'customer', 'supplier', 'staff'}
-    requested_role = (d.get('role') or 'customer').lower()
-    if requested_role not in allowed_signup_roles:
-        requested_role = 'customer'
+    requested_role = str(d.get('role') or 'customer').lower()
+    if requested_role not in {'customer', 'supplier'}:
+        return jsonify({'error': 'Admin and staff accounts must be assigned by an administrator'}), 403
     hashed = generate_password_hash(d['password'])
     uid = query(
         "INSERT INTO users (username, email, password_hash, role, full_name, customer_type, company_name) VALUES (%s,%s,%s,%s,%s,%s,%s)",
@@ -35,7 +38,9 @@ def register():
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
-    d = request.json
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
     if not d.get('username') or not d.get('password'):
         return jsonify({'error': 'Username and password required'}), 400
     user = query("SELECT * FROM users WHERE (username=%s OR email=%s) AND is_active=1",
@@ -60,7 +65,8 @@ def me(current_user):
 
 @auth_bp.route('/forgot-password', methods=['POST'])
 def forgot_password():
-    email = request.json.get('email')
+    d = request.get_json(silent=True)
+    email = d.get('email') if isinstance(d, dict) else None
     if not email:
         return jsonify({'error': 'Email required'}), 400
     user = query("SELECT * FROM users WHERE email=%s AND is_active=1", (email,), fetchone=True)
@@ -81,8 +87,11 @@ def forgot_password():
 
 @auth_bp.route('/verify-otp', methods=['POST'])
 def verify_otp():
-    email = request.json.get('email')
-    otp   = request.json.get('otp')
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+    email = d.get('email')
+    otp = d.get('otp')
     if not email or not otp:
         return jsonify({'error': 'Email and OTP required'}), 400
     user = query("SELECT * FROM users WHERE email=%s", (email,), fetchone=True)
@@ -99,12 +108,15 @@ def verify_otp():
 
 @auth_bp.route('/reset-password', methods=['POST'])
 def reset_password():
-    token        = request.json.get('token')
-    new_password = request.json.get('new_password')
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+    token = d.get('token')
+    new_password = d.get('new_password')
     if not token or not new_password:
         return jsonify({'error': 'Token and new password required'}), 400
-    if len(new_password) < 6:
-        return jsonify({'error': 'Password must be at least 6 characters'}), 400
+    if len(new_password) < 8:
+        return jsonify({'error': 'Password must be at least 8 characters'}), 400
     user = query("SELECT * FROM users WHERE reset_token=%s", (token,), fetchone=True)
     if not user:
         return jsonify({'error': 'Invalid or expired reset link'}), 400

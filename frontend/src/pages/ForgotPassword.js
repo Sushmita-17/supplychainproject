@@ -1,147 +1,203 @@
+import { ArrowLeft, Check, KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, useNavigate } from 'react-router-dom';
+import AuthShell from '../components/AuthShell';
 import API from '../utils/api';
 
-export default function ForgotPassword() {
-  const navigate  = useNavigate();
-  const [step, setStep]     = useState(1);
-  const [email, setEmail]   = useState('');
-  const [otp, setOtp]       = useState('');
-  const [token, setToken]   = useState('');
-  const [password, setPassword]   = useState('');
-  const [password2, setPassword2] = useState('');
-  const [loading, setLoading]     = useState(false);
+const STEPS = ['Email', 'Verify OTP', 'New Password'];
 
-  const sendOtp = async e => {
+export default function ForgotPassword() {
+  const navigate = useNavigate();
+  const [step, setStep] = useState(1);
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [token, setToken] = useState('');
+  const [password, setPassword] = useState('');
+  const [password2, setPassword2] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const sendOtp = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
       await API.post('/auth/forgot-password', { email });
-      toast.success('OTP sent to your email!');
+      toast.success('Verification code sent to your email.');
       setStep(2);
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to send OTP');
-    } finally { setLoading(false); }
+      toast.error(err.response?.data?.error || 'Could not send verification code.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const verifyOtp = async e => {
+  const verifyOtp = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
       const res = await API.post('/auth/verify-otp', { email, otp });
       setToken(res.data.reset_token);
-      toast.success('OTP verified!');
+      toast.success('Code verified.');
       setStep(3);
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Invalid OTP');
-    } finally { setLoading(false); }
+      toast.error(err.response?.data?.error || 'Invalid verification code.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const resetPassword = async e => {
+  const resetPassword = async (e) => {
     e.preventDefault();
-    if (password !== password2) return toast.error('Passwords do not match');
-    if (password.length < 6)    return toast.error('Password must be at least 6 characters');
+    if (password !== password2) return toast.error('Passwords do not match.');
+    if (password.length < 6) return toast.error('Password must be at least 6 characters.');
     setLoading(true);
     try {
       await API.post('/auth/reset-password', { token, new_password: password });
-      toast.success('Password reset successfully!');
+      toast.success('Password updated. Please sign in.');
       navigate('/login');
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Reset failed');
-    } finally { setLoading(false); }
+      toast.error(err.response?.data?.error || 'Password reset failed.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div style={s.page}>
-      <div style={s.card}>
-        <div style={s.logo}>key</div>
-        <h1 style={s.title}>Forgot Password</h1>
-
-        <div style={s.steps}>
-          {['Email', 'OTP', 'New Password'].map((lbl, i) => (
-            <div key={i} style={{ ...s.step, ...(step === i+1 ? s.stepActive : step > i+1 ? s.stepDone : {}) }}>
-              {step > i+1 ? 'check' : i+1}
-              <span style={s.stepLabel}>{lbl}</span>
-            </div>
-          ))}
+    <AuthShell>
+      <div style={s.header}>
+        <div style={s.iconWrap}><KeyRound size={18} color="#0f5a8a" /></div>
+        <div>
+          <h1 style={s.title}>Password Recovery</h1>
+          <p style={s.subtitle}>Verify your account to set a new password</p>
         </div>
-
-        {step === 1 && (
-          <form onSubmit={sendOtp} style={s.form}>
-            <p style={s.sub}>Enter your registered email address</p>
-            <div style={s.field}>
-              <label style={s.label}>Email</label>
-              <input style={s.input} type="email" required placeholder="your@email.com"
-                value={email} onChange={e => setEmail(e.target.value)} />
-            </div>
-            <button style={{ ...s.btn, opacity:loading?0.7:1 }} disabled={loading}>
-              {loading ? 'Sending...' : 'Send OTP'}
-            </button>
-          </form>
-        )}
-
-        {step === 2 && (
-          <form onSubmit={verifyOtp} style={s.form}>
-            <p style={s.sub}>Enter the 6-digit OTP sent to <b style={{color:'#60a5fa'}}>{email}</b></p>
-            <div style={s.field}>
-              <label style={s.label}>OTP Code</label>
-              <input style={{ ...s.input, textAlign:'center', fontSize:24, letterSpacing:8 }}
-                type="text" required placeholder="000000" maxLength={6}
-                value={otp} onChange={e => setOtp(e.target.value)} />
-            </div>
-            <button style={{ ...s.btn, opacity:loading?0.7:1 }} disabled={loading}>
-              {loading ? 'Verifying...' : 'Verify OTP'}
-            </button>
-            <button type="button" style={s.resendBtn}
-              onClick={() => { setStep(1); setOtp(''); }}>
-              ← Change email / Resend
-            </button>
-          </form>
-        )}
-
-        {step === 3 && (
-          <form onSubmit={resetPassword} style={s.form}>
-            <p style={s.sub}>Enter your new password</p>
-            <div style={s.field}>
-              <label style={s.label}>New Password</label>
-              <input style={s.input} type="password" required placeholder="••••••••"
-                value={password} onChange={e => setPassword(e.target.value)} />
-            </div>
-            <div style={s.field}>
-              <label style={s.label}>Confirm Password</label>
-              <input style={s.input} type="password" required placeholder="••••••••"
-                value={password2} onChange={e => setPassword2(e.target.value)} />
-            </div>
-            <button style={{ ...s.btn, opacity:loading?0.7:1 }} disabled={loading}>
-              {loading ? 'Resetting...' : 'Reset Password'}
-            </button>
-          </form>
-        )}
-
-        <p style={s.link}><Link to="/login" style={{color:'#60a5fa'}}>← Back to Login</Link></p>
       </div>
-    </div>
+
+      <div style={s.stepsRow}>
+        {STEPS.map((label, idx) => {
+          const num = idx + 1;
+          const active = step === num;
+          const done = step > num;
+          return (
+            <div key={label} style={s.stepItem}>
+              <div
+                style={{
+                  ...s.stepCircle,
+                  background: done ? '#0f766e' : active ? '#0f5a8a' : '#e9edf2',
+                  color: done || active ? '#ffffff' : '#667788',
+                }}
+              >
+                {done ? <Check size={12} /> : num}
+              </div>
+              <span style={{ fontSize: 11, fontWeight: active ? 700 : 500, color: active ? '#10202e' : '#667788' }}>
+                {label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {step === 1 && (
+        <form onSubmit={sendOtp} style={s.form}>
+          <div style={s.field}>
+            <label style={s.label}>Registered Email Address</label>
+            <input
+              className="scm-input"
+              type="email"
+              required
+              placeholder="name@company.com.np"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="scm-btn-primary" style={s.fullBtn} disabled={loading}>
+            {loading ? 'Sending code...' : 'Send Verification Code'}
+          </button>
+        </form>
+      )}
+
+      {step === 2 && (
+        <form onSubmit={verifyOtp} style={s.form}>
+          <p style={s.info}>Enter the 6-digit code sent to <strong>{email}</strong></p>
+          <div style={s.field}>
+            <label style={s.label}>Verification Code (OTP)</label>
+            <input
+              className="scm-input mono"
+              style={{ textAlign: 'center', fontSize: 20, letterSpacing: '0.35em', fontWeight: 700 }}
+              type="text"
+              required
+              placeholder="000000"
+              maxLength={6}
+              value={otp}
+              onChange={(e) => setOtp(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="scm-btn-primary" style={s.fullBtn} disabled={loading}>
+            {loading ? 'Verifying...' : 'Verify Code'}
+          </button>
+          <button
+            type="button"
+            className="scm-btn-secondary"
+            style={s.fullBtn}
+            onClick={() => { setStep(1); setOtp(''); }}
+          >
+            Change email or resend
+          </button>
+        </form>
+      )}
+
+      {step === 3 && (
+        <form onSubmit={resetPassword} style={s.form}>
+          <div style={s.field}>
+            <label style={s.label}>New Password</label>
+            <input
+              className="scm-input"
+              type="password"
+              required
+              placeholder="Minimum 6 characters"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          <div style={s.field}>
+            <label style={s.label}>Confirm New Password</label>
+            <input
+              className="scm-input"
+              type="password"
+              required
+              placeholder="Repeat new password"
+              value={password2}
+              onChange={(e) => setPassword2(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="scm-btn-primary" style={s.fullBtn} disabled={loading}>
+            {loading ? 'Updating...' : 'Update Password'}
+          </button>
+        </form>
+      )}
+
+      <div style={s.backRow}>
+        <Link to="/login" style={s.backLink}>
+          <ArrowLeft size={13} />
+          <span>Back to Sign In</span>
+        </Link>
+      </div>
+    </AuthShell>
   );
 }
 
 const s = {
-  page:      { minHeight:'100vh', background:'#0f172a', display:'flex', alignItems:'center', justifyContent:'center', fontFamily:'Inter,sans-serif' },
-  card:      { background:'#1e293b', borderRadius:16, border:'1px solid #334155', padding:'40px 36px', width:'100%', maxWidth:420, textAlign:'center' },
-  logo:      { fontSize:48, marginBottom:8 },
-  title:     { fontSize:22, fontWeight:700, color:'#f1f5f9', margin:'0 0 20px' },
-  steps:     { display:'flex', justifyContent:'center', alignItems:'center', gap:8, marginBottom:24 },
-  step:      { width:32, height:32, borderRadius:'50%', background:'#334155', color:'#64748b', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', fontSize:13, fontWeight:700, position:'relative' },
-  stepActive:{ background:'linear-gradient(135deg,#3b82f6,#8b5cf6)', color:'#fff' },
-  stepDone:  { background:'#10b981', color:'#fff' },
-  stepLabel: { position:'absolute', top:36, fontSize:10, color:'#64748b', whiteSpace:'nowrap' },
-  sub:       { color:'#64748b', fontSize:13, margin:'0 0 20px', lineHeight:1.6 },
-  form:      { display:'flex', flexDirection:'column', gap:16, textAlign:'left' },
-  field:     { display:'flex', flexDirection:'column', gap:6 },
-  label:     { fontSize:13, fontWeight:500, color:'#94a3b8' },
-  input:     { padding:'10px 14px', borderRadius:8, border:'1px solid #334155', background:'#0f172a', color:'#f1f5f9', fontSize:14, outline:'none' },
-  btn:       { padding:'11px', borderRadius:8, border:'none', background:'linear-gradient(135deg,#3b82f6,#8b5cf6)', color:'#fff', fontSize:15, fontWeight:600, cursor:'pointer', marginTop:4 },
-  resendBtn: { padding:'8px', borderRadius:8, border:'1px solid #334155', background:'transparent', color:'#64748b', fontSize:13, cursor:'pointer' },
-  link:      { fontSize:13, color:'#64748b', marginTop:20 },
+  header: { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #e9edf2' },
+  iconWrap: { width: 38, height: 38, borderRadius: 4, background: '#edf5fa', border: '1px solid #c9e0ef', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  title: { fontSize: 18, fontWeight: 700, color: '#10202e', margin: 0 },
+  subtitle: { fontSize: 12, color: '#667788', marginTop: 2 },
+  stepsRow: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 20, padding: '10px 12px', background: '#f8fafb', border: '1px solid #e9edf2', borderRadius: 3 },
+  stepItem: { display: 'flex', alignItems: 'center', gap: 6 },
+  stepCircle: { width: 22, height: 22, borderRadius: '50%', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  form: { display: 'flex', flexDirection: 'column', gap: 13 },
+  field: { display: 'flex', flexDirection: 'column', gap: 5 },
+  label: { fontSize: 12, fontWeight: 600, color: '#2c3d4e' },
+  info: { fontSize: 12, color: '#435364', margin: 0 },
+  fullBtn: { width: '100%', padding: '10px 14px', fontSize: 13 },
+  backRow: { marginTop: 18, textAlign: 'center' },
+  backLink: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600, color: '#0f5a8a' },
 };
-

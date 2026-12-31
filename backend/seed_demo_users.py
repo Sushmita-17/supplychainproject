@@ -1,16 +1,43 @@
+import os
+import secrets
 from werkzeug.security import generate_password_hash
 
 from db import query
 
 
-DEMO_USERS = (
-    ('demo_admin', 'demo-admin@example.test', 'Admin@123', 'admin', 'Demo Admin'),
-    ('demo_staff', 'demo-staff@example.test', 'Staff@123', 'staff', 'Demo Staff'),
-)
+def _get_demo_users():
+    admin_password = os.getenv('DEMO_ADMIN_PASSWORD')
+    staff_password = os.getenv('DEMO_STAFF_PASSWORD')
+
+    users = []
+    if admin_password:
+        users.append((
+            os.getenv('DEMO_ADMIN_USER', 'demo_admin'),
+            os.getenv('DEMO_ADMIN_EMAIL', 'admin@example.local'),
+            admin_password,
+            'admin',
+            'Demo Owner',
+        ))
+    if staff_password:
+        users.append((
+            os.getenv('DEMO_STAFF_USER', 'demo_staff'),
+            os.getenv('DEMO_STAFF_EMAIL', 'staff@example.local'),
+            staff_password,
+            'staff',
+            'Demo Staff',
+        ))
+    return users
 
 
 def seed_demo_users():
-    for username, email, password, role, full_name in DEMO_USERS:
+    demo_users = _get_demo_users()
+    if not demo_users:
+        print("[i] Skipping demo user seeding (DEMO_ADMIN_PASSWORD / DEMO_STAFF_PASSWORD not set)")
+        return
+
+    for username, email, password, role, full_name in demo_users:
+        if not password:
+            password = secrets.token_urlsafe(16)
         user = query(
             "SELECT id FROM users WHERE username=%s OR email=%s",
             (username, email),

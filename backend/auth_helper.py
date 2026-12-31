@@ -1,8 +1,9 @@
+import os
 import jwt
 import functools
 from flask import request, jsonify
 
-SECRET_KEY = 'scm_secret_key_2025'
+SECRET_KEY = os.getenv('JWT_SECRET_KEY') or os.getenv('FLASK_SECRET_KEY') or os.getenv('SECRET_KEY') or 'dev-only-unsafe-secret'
 
 def create_token(user):
     import datetime

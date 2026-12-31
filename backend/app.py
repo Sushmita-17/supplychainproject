@@ -1,6 +1,9 @@
-from flask import Flask, request, jsonify
+import os
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 from seed_demo_users import seed_demo_users
+from security import secure_headers, ip_filter
+from swagger_config import SWAGGER_CONFIG, SWAGGER_PATHS
 
 from routes.auth import auth_bp
 from routes.dashboard import dashboard_bp
@@ -22,15 +25,23 @@ from routes.chat import chat_bp
 from routes.feedback import feedback_bp
 from routes.settings import settings_bp
 from routes.rag import rag_bp
+from routes.vendors import vendors_bp
+from routes.ai import ai_bp
+from routes.agents import agents_bp
+from routes.mcp import mcp_bp
+from routes.security import security_bp
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'scm_secret_key_2025'
+app.config['SECRET_KEY'] = os.getenv('FLASK_SECRET_KEY') or os.getenv('JWT_SECRET_KEY') or os.getenv('SECRET_KEY') or 'dev-only-unsafe-secret'
 app.config['PROPAGATE_EXCEPTIONS'] = False
 app.url_map.strict_slashes = False
 
-# ── CORS: allow all origins on all /api/* routes ──
+# ── CORS: allow configured origins on all /api/* routes ──
+raw_origins = os.getenv('CORS_ORIGINS', 'http://localhost:3000')
+allowed_origins = [o.strip() for o in raw_origins.split(',') if o.strip()]
+
 CORS(app,
-     resources={r"/api/*": {"origins": "*"}},
+     resources={r"/api/*": {"origins": allowed_origins}},
      supports_credentials=True,
      allow_headers=["Content-Type", "Authorization"],
      methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
@@ -39,8 +50,11 @@ CORS(app,
 @app.before_request
 def handle_options():
     if request.method == 'OPTIONS':
+        origin = request.headers.get('Origin', '')
         response = jsonify({})
-        response.headers['Access-Control-Allow-Origin']  = '*'
+        if origin in allowed_origins:
+            response.headers['Access-Control-Allow-Origin'] = origin
+            response.headers['Access-Control-Allow-Credentials'] = 'true'
         response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
         response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, PATCH, OPTIONS'
         return response, 200
@@ -67,6 +81,11 @@ blueprints = [
     (feedback_bp,      '/api/feedback'),
     (settings_bp,      '/api/settings'),
     (rag_bp,           '/api/rag'),
+    (vendors_bp,       '/api/vendors'),
+    (ai_bp,            '/api/ai'),
+    (agents_bp,        '/api/agents'),
+    (mcp_bp,           '/api/mcp'),
+    (security_bp,      '/api/security'),
 ]
 
 for bp, prefix in blueprints:
@@ -74,6 +93,8 @@ for bp, prefix in blueprints:
 
 # ── Root endpoint ──
 @app.route('/')
+@secure_headers
+@ip_filter
 def index():
     return {'message': 'SCM API running', 'status': 'ok'}
 
@@ -81,6 +102,60 @@ def index():
 @app.route('/api/health')
 def health():
     return jsonify({'status': 'healthy', 'message': 'Server is running'})
+
+# ── Swagger UI endpoint ──
+@app.route('/api/docs')
+def swagger_ui():
+    """Serve Swagger UI for interactive API documentation"""
+    swagger_html = """
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>SCM API Documentation</title>
+        <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@4/swagger-ui.css" />
+        <style>
+            html { box-sizing: border-box; overflow: -moz-scrollbars-vertical; overflow-y: scroll; }
+            *, *:before, *:after { box-sizing: inherit; }
+            body { margin: 0; background: #fafafa; }
+        </style>
+    </head>
+    <body>
+        <div id="swagger-ui"></div>
+        <script src="https://unpkg.com/swagger-ui-dist@4/swagger-ui-bundle.js"></script>
+        <script>
+            window.onload = function() {
+                const spec = """ + str(SWAGGER_CONFIG).replace("'", '"') + """;
+                spec.paths = """ + str(SWAGGER_PATHS).replace("'", '"') + """;
+                const ui = SwaggerUIBundle({
+                    spec: spec,
+                    dom_id: '#swagger-ui',
+                    deepLinking: true,
+                    layouts: {
+                        "BaseLayout": [ "StandaloneLayout" ]
+                    },
+                    plugins: [
+                        SwaggerUIBundle.plugins.DownloadUrl
+                    ],
+                    presets: [
+                        SwaggerUIBundle.presets.apis,
+                        SwaggerUIBundle.SwaggerUIStandalonePreset
+                    ]
+                });
+                window.ui = ui;
+            }
+        </script>
+    </body>
+    </html>
+    """
+    return swagger_html
+
+# ── OpenAPI JSON endpoint ──
+@app.route('/api/openapi.json')
+def openapi_spec():
+    """Serve OpenAPI specification as JSON"""
+    spec = SWAGGER_CONFIG.copy()
+    spec['paths'] = SWAGGER_PATHS
+    return jsonify(spec)
 
 # ── Error handlers ──
 @app.errorhandler(404)
@@ -92,22 +167,14 @@ def internal_error(error):
     return jsonify({'error': 'Internal server error'}), 500
 
 if __name__ == '__main__':
-    try:
-        seed_demo_users()
-        print("[*] Demo accounts ready: demo_admin and demo_staff")
-    except Exception as error:
-        print(f"[!] Demo accounts not initialized; check DB_* settings: {error}")
-    print("[*] SCM Backend running on http://localhost:5000")
-    print("[*] Available endpoints:")
-    print("   - GET  /api/health")
-    print("   - POST /api/auth/login")
-    print("   - POST /api/auth/register")
-    print("   - GET  /api/dashboard/")
-    print("   - GET  /api/dashboard/admin")
-    print("   - GET  /api/dashboard/supplier")
-    print("   - GET  /api/dashboard/customer")
-    print("   - GET  /api/settings/")
-    print("   - PUT  /api/settings/profile")
-    print("   - PUT  /api/settings/change-password")
-    print("   - PUT  /api/settings/update")
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    if os.getenv('SEED_DEMO_USERS', 'false').lower() == 'true':
+        try:
+            seed_demo_users()
+        except Exception as error:
+            print(f"[!] Demo accounts not initialized; check DB_* settings: {error}")
+
+    host = os.getenv('FLASK_HOST', '0.0.0.0')
+    port = int(os.getenv('FLASK_PORT', '5000'))
+    debug = os.getenv('FLASK_DEBUG', 'false').lower() == 'true'
+    print(f"[*] SCM Backend running on http://{host}:{port} (debug={debug})")
+    app.run(debug=debug, host=host, port=port)

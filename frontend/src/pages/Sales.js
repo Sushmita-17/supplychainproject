@@ -372,12 +372,12 @@ export default function Sales() {
     s.product_name?.toLowerCase().includes(search.toLowerCase()) ||
     s.customer_name?.toLowerCase().includes(search.toLowerCase())
   );
-  const fmt = n => `$${Number(n||0).toFixed(2)}`;
+  const fmt = n => `NPR ${Number(n||0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   return (
     <div style={s.page}>
       <div style={s.header}>
-        <h1 style={s.h1}>🛒 Sales Management</h1>
+        <h1 style={s.h1}>Sales Orders</h1>
         <div style={s.actions}>
           <div style={s.searchWrap}>
             <Search size={16} style={s.si}/>
@@ -389,9 +389,9 @@ export default function Sales() {
 
       <div style={s.summaryRow}>
         {[
-          { label:'Total Sales',   val: sales.length,                                              color:'#3b82f6' },
-          { label:'Total Revenue', val: fmt(sales.reduce((a,x)=>a+Number(x.total_amount||0),0)),   color:'#10b981' },
-          { label:'Total Profit',  val: fmt(sales.reduce((a,x)=>a+Number(x.profit||0),0)),         color:'#8b5cf6' },
+          { label:'Total Sales',   val: sales.length,                                              color:'#0f5a8a' },
+          { label:'Total Revenue', val: fmt(sales.reduce((a,x)=>a+Number(x.total_amount||0),0)),   color:'#0f766e' },
+          { label:'Total Profit',  val: fmt(sales.reduce((a,x)=>a+Number(x.profit||0),0)),         color:'#10202e' },
         ].map(c => (
           <div key={c.label} style={{ ...s.sumCard, borderTop:`3px solid ${c.color}` }}>
             <div style={{ color:c.color, fontSize:22, fontWeight:700 }}>{c.val}</div>

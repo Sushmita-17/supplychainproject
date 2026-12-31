@@ -5,7 +5,7 @@ import os
 
 settings_bp = Blueprint('settings', __name__)
 
-SECRET_KEY = os.environ.get('SECRET_KEY', 'scm_secret_key_2025')
+from auth_helper import token_required, SECRET_KEY
 
 # ── Helper: add CORS headers to ANY response ──────────────────
 def add_cors(response):

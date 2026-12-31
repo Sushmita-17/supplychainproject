@@ -1,18 +1,18 @@
-// src/utils/api.js
 import axios from 'axios';
+import { BRAND } from '../config/brand';
 
-const API = axios.create({ baseURL: 'http://localhost:5000/api' });
+const API = axios.create({ baseURL: BRAND.apiBaseUrl });
 
-API.interceptors.request.use(cfg => {
+API.interceptors.request.use((cfg) => {
   const token = localStorage.getItem('token');
   if (token) cfg.headers.Authorization = `Bearer ${token}`;
   return cfg;
 });
 
 API.interceptors.response.use(
-  res => res,
-  err => {
-    if (err.response?.status === 401) {
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401 && !window.location.pathname.startsWith('/login')) {
       localStorage.removeItem('token');
       window.location.href = '/login';
     }

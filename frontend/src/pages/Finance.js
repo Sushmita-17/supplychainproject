@@ -1,14 +1,10 @@
 import { Download, RefreshCw, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { formatMoney as fmtNPR } from '../config/brand';
 import API from '../utils/api';
 
-const formatMoney = (value, compact = true) => new Intl.NumberFormat('en-US', {
-	style: 'currency',
-	currency: 'USD',
-	notation: compact ? 'compact' : 'standard',
-	maximumFractionDigits: compact ? 1 : 2,
-}).format(Number(value) || 0);
+const formatMoney = (value, compact = true) => fmtNPR(value, { compact, decimals: compact ? 0 : 2 });
 
 const formatCount = value => new Intl.NumberFormat('en-US').format(Number(value) || 0);
 
@@ -187,13 +183,13 @@ export default function Finance() {
 }
 
 const s = {
-	page: { padding: 28, background: '#f8fafc', minHeight: '100vh', fontFamily: "'Inter', -apple-system, sans-serif" },
-	header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 24 },
-	title: { margin: 0, color: '#0f172a', fontSize: 24, fontWeight: 700 },
-	subtitle: { margin: '5px 0 0', color: '#64748b', fontSize: 14 },
+	page: { padding: '20px 24px 32px', background: '#f3f5f7', minHeight: '100%' },
+	header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #d8dee6' },
+	title: { margin: 0, color: '#10202e', fontSize: 20, fontWeight: 700 },
+	subtitle: { margin: '4px 0 0', color: '#667788', fontSize: 12 },
 	actions: { display: 'flex', gap: 8, flexWrap: 'wrap' },
-	primaryButton: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 40, padding: '0 14px', color: '#fff', background: '#2563eb', border: 0, borderRadius: 6, fontSize: 13, fontWeight: 700, cursor: 'pointer' },
-	secondaryButton: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 40, padding: '0 14px', color: '#334155', background: '#fff', border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer' },
+	primaryButton: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 34, padding: '0 14px', color: '#fff', background: '#0f5a8a', border: '1px solid #0f5a8a', borderRadius: 3, fontSize: 12, fontWeight: 600, cursor: 'pointer' },
+	secondaryButton: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 34, padding: '0 12px', color: '#162330', background: '#fff', border: '1px solid #c4cdd6', borderRadius: 3, fontSize: 12, fontWeight: 600, cursor: 'pointer' },
 	metrics: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 18 },
 	metric: { background: '#fff', border: '1px solid #e2e8f0', borderTop: '3px solid', borderRadius: 8, padding: 18, minWidth: 0 },
 	metricLabel: { color: '#64748b', fontSize: 13, fontWeight: 600 },

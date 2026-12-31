@@ -1,13 +1,11 @@
 import { FilePlus2, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { formatDate, formatMoney } from '../config/brand';
 import API from '../utils/api';
 
-const currency = value => new Intl.NumberFormat('en-US', {
-	style: 'currency',
-	currency: 'USD',
-}).format(Number(value) || 0);
+const currency = value => formatMoney(value, { decimals: 2 });
 
-const dateLabel = value => value ? new Date(value).toLocaleDateString() : '—';
+const dateLabel = value => formatDate(value);
 
 export default function Invoices() {
 	const [invoices, setInvoices] = useState([]);
@@ -158,13 +156,13 @@ export default function Invoices() {
 }
 
 const s = {
-	page: { padding: 28, background: '#f8fafc', minHeight: '100vh', fontFamily: "'Inter', -apple-system, sans-serif" },
-	header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 22 },
-	title: { margin: 0, color: '#0f172a', fontSize: 24, fontWeight: 700 },
-	subtitle: { margin: '5px 0 0', color: '#64748b', fontSize: 13 },
+	page: { padding: '20px 24px 32px', background: '#f3f5f7', minHeight: '100%' },
+	header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #d8dee6' },
+	title: { margin: 0, color: '#10202e', fontSize: 20, fontWeight: 700 },
+	subtitle: { margin: '4px 0 0', color: '#667788', fontSize: 12 },
 	actions: { display: 'flex', gap: 8 },
-	primaryButton: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 40, padding: '0 14px', color: '#fff', background: '#2563eb', border: 0, borderRadius: 6, fontSize: 13, fontWeight: 700, cursor: 'pointer' },
-	secondaryButton: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 40, padding: '0 14px', color: '#334155', background: '#fff', border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 13, fontWeight: 600, cursor: 'pointer' },
+	primaryButton: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 34, padding: '0 14px', color: '#fff', background: '#0f5a8a', border: '1px solid #0f5a8a', borderRadius: 3, fontSize: 12, fontWeight: 600, cursor: 'pointer' },
+	secondaryButton: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 34, padding: '0 12px', color: '#162330', background: '#fff', border: '1px solid #c4cdd6', borderRadius: 3, fontSize: 12, fontWeight: 600, cursor: 'pointer' },
 	toolbar: { display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 14 },
 	search: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 250, padding: '0 11px', background: '#fff', border: '1px solid #cbd5e1', borderRadius: 6, color: '#64748b' },
 	searchInput: { width: '100%', minHeight: 38, border: 0, outline: 0, fontSize: 13, color: '#0f172a' },

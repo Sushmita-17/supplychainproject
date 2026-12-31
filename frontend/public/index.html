@@ -3,176 +3,130 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#ffffff" />
-    <meta name="description" content="Supply Chain Optimization System" />
-    <title>SCM System — Supply Chain Optimizer</title>
+    <meta name="theme-color" content="#10202e" />
+    <meta name="description" content="SCM Nepal — Trade & Supply Chain Management Platform for Importers, Wholesalers, and Distributors" />
+    <title>SCM Nepal — Trade & Supply Chain Platform</title>
     <style>
-      /* ── Animations ── */
       @keyframes spin {
         to { transform: rotate(360deg); }
       }
-      @keyframes pulse {
-        0%, 100% { opacity: 1; }
-        50%       { opacity: 0.5; }
-      }
       @keyframes fadeIn {
-        from { opacity: 0; transform: translateY(8px); }
+        from { opacity: 0; transform: translateY(6px); }
         to   { opacity: 1; transform: translateY(0); }
       }
-      @keyframes slideIn {
-        from { opacity: 0; transform: translateX(-20px); }
-        to   { opacity: 1; transform: translateX(0); }
-      }
-      @keyframes bounce {
-        0%, 60%, 100% { transform: translateY(0); }
-        30%            { transform: translateY(-6px); }
-      }
 
-      /* ── Reset & Base ── */
       *, *::before, *::after {
         box-sizing: border-box;
         margin: 0;
         padding: 0;
       }
 
-      html, body {
+      html, body, #root {
         height: 100%;
         width: 100%;
-      }
-
-      body {
-        background-color: #f8fafc;
-        color: #0f172a;
-        font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        background-color: #f3f5f7;
+        color: #162330;
+        font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
         font-size: 14px;
-        line-height: 1.5;
+        line-height: 1.45;
         -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
       }
 
-      #root {
-        height: 100%;
-        width: 100%;
-      }
+      ::-webkit-scrollbar { width: 7px; height: 7px; }
+      ::-webkit-scrollbar-track { background: #f3f5f7; }
+      ::-webkit-scrollbar-thumb { background: #c3ccd6; border-radius: 4px; }
+      ::-webkit-scrollbar-thumb:hover { background: #9aa7b5; }
 
-      /* ── Scrollbar ── */
-      ::-webkit-scrollbar {
-        width: 6px;
-        height: 6px;
-      }
-      ::-webkit-scrollbar-track {
-        background: #f8fafc;
-      }
-      ::-webkit-scrollbar-thumb {
-        background: #334155;
-        border-radius: 10px;
-      }
-      ::-webkit-scrollbar-thumb:hover {
-        background: #475569;
-      }
-
-      /* ── Input autofill fix ── */
       input:-webkit-autofill,
       input:-webkit-autofill:hover,
-      input:-webkit-autofill:focus,
-      input:-webkit-autofill:active {
+      input:-webkit-autofill:focus {
         -webkit-box-shadow: 0 0 0 30px #ffffff inset !important;
-        -webkit-text-fill-color: #0f172a !important;
-        caret-color: #0f172a;
+        -webkit-text-fill-color: #162330 !important;
       }
 
-      /* ── Focus outline ── */
       *:focus-visible {
-        outline: 2px solid #3b82f6;
+        outline: 2px solid #0f5a8a;
         outline-offset: 2px;
       }
 
-      /* ── Print styles for invoices ── */
       @media print {
-        body {
-          background: #fff !important;
-          color: #000 !important;
-        }
-        .no-print {
-          display: none !important;
-        }
-        #invoice-print {
-          padding: 20px;
-          background: #fff;
-          color: #000;
-        }
+        body { background: #fff !important; color: #000 !important; }
+        .no-print { display: none !important; }
+        #invoice-print { padding: 20px; background: #fff; color: #000; }
       }
 
-      /* ── Loading splash ── */
       #splash {
         position: fixed;
         inset: 0;
-        background: #f8fafc;
+        background: #10202e;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
         z-index: 9999;
-        transition: opacity 0.4s ease;
+        transition: opacity 0.35s ease;
       }
       #splash.hide {
         opacity: 0;
         pointer-events: none;
       }
-      #splash-icon {
-        font-size: 56px;
-        margin-bottom: 16px;
-        animation: pulse 1.5s infinite;
+      #splash-mark {
+        width: 56px;
+        height: 40px;
+        border-radius: 4px;
+        background: #0f5a8a;
+        border: 1px solid rgba(255,255,255,0.2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        margin-bottom: 14px;
       }
       #splash-title {
-        font-size: 22px;
-        font-weight: 800;
-        color: #2563eb;
-        letter-spacing: 0.05em;
-        margin-bottom: 6px;
+        font-size: 17px;
+        font-weight: 700;
+        color: #f8fafc;
+        letter-spacing: 0.01em;
+        margin-bottom: 4px;
       }
       #splash-sub {
-        font-size: 13px;
-        color: #64748b;
-        margin-bottom: 32px;
+        font-size: 11px;
+        color: rgba(255,255,255,0.62);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-bottom: 24px;
       }
       #splash-spinner {
-        width: 36px;
-        height: 36px;
-        border: 3px solid #e2e8f0;
-        border-top-color: #3b82f6;
+        width: 24px;
+        height: 24px;
+        border: 2px solid rgba(255,255,255,0.18);
+        border-top-color: #60b3e8;
         border-radius: 50%;
-        animation: spin 0.8s linear infinite;
+        animation: spin 0.75s linear infinite;
       }
     </style>
   </head>
   <body>
-
-    <!-- Loading splash screen -->
     <div id="splash">
-      <div id="splash-icon">📦</div>
-      <div id="splash-title">SCM SYSTEM</div>
-      <div id="splash-sub">Supply Chain Optimization</div>
+      <div id="splash-mark">SCM</div>
+      <div id="splash-title">SCM Nepal</div>
+      <div id="splash-sub">Trade &amp; Supply Chain Network</div>
       <div id="splash-spinner"></div>
     </div>
-
-    <!-- React root -->
     <div id="root"></div>
-
-    <!-- Hide splash when React loads -->
     <script>
       window.addEventListener('load', function () {
         setTimeout(function () {
           var splash = document.getElementById('splash');
           if (splash) {
             splash.classList.add('hide');
-            setTimeout(function () {
-              splash.style.display = 'none';
-            }, 400);
+            setTimeout(function () { splash.style.display = 'none'; }, 350);
           }
-        }, 800);
+        }, 450);
       });
     </script>
-
   </body>
 </html>

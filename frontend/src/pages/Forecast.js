@@ -3,14 +3,15 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell,
   Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis
 } from 'recharts';
+import { formatMoney } from '../config/brand';
 import API from '../utils/api';
 
-const COLORS = ['#3b82f6','#10b981','#8b5cf6','#f59e0b','#ef4444','#06b6d4','#ec4899'];
+const COLORS = ['#0f5a8a','#0f766e','#314152','#b45309','#b42318','#4f6b87','#667788'];
 
 
 const n  = v => Number(v) || 0;
-const fmt  = v => `$${n(v).toLocaleString('en',{maximumFractionDigits:0})}`;
-const fmtK = v => n(v) >= 1000 ? `$${(n(v)/1000).toFixed(1)}K` : fmt(v);
+const fmt  = v => formatMoney(v);
+const fmtK = v => formatMoney(v, { compact: true });
 
 // ─── AI engine (pure function, no API call needed) ──────────────────────
 function runAIForecast(data) {
@@ -92,11 +93,11 @@ function runAIForecast(data) {
     const top = bycat[0], bottom = bycat[bycat.length-1];
     const totalUnits = bycat.reduce((a,c) => a + n(c.units_sold), 0);
     const pct = totalUnits > 0 ? ((n(top.units_sold)/totalUnits)*100).toFixed(0) : 0;
-    insights.push({ type:'success', icon:'🏆', title:`Top Category: ${top.category}`, text:`"${top.category}" leads with ${top.units_sold} units sold (${pct}% of total) and ${fmt(top.revenue)} revenue.` });
-    recommendations.push({ priority:'HIGH', icon:'📦', category:'Inventory', action:`"${top.category}" drives ${pct}% of sales. Ensure 60+ days of stock to prevent lost sales in this category.` });
+    insights.push({ type:'success', icon:'chart', title:`Top Category: ${top.category}`, text:`"${top.category}" leads with ${top.units_sold} units sold (${pct}% of total) and ${fmt(top.revenue)} revenue.` });
+    recommendations.push({ priority:'HIGH', icon:'box', category:'Inventory', action:`"${top.category}" drives ${pct}% of sales. Ensure 60+ days of stock to prevent lost sales in this category.` });
     if (bycat.length > 1) {
-      insights.push({ type:'warning', icon:'📉', title:`Underperforming: ${bottom.category}`, text:`"${bottom.category}" is your weakest category with only ${bottom.units_sold} units sold. Consider promotions.` });
-      recommendations.push({ priority:'LOW', icon:'🏷️', category:'Marketing', action:`Run a 15-20% discount campaign on "${bottom.category}" to clear slow-moving stock and improve cash flow.` });
+      insights.push({ type:'warning', icon:'down', title:`Underperforming: ${bottom.category}`, text:`"${bottom.category}" is your weakest category with only ${bottom.units_sold} units sold. Consider promotions.` });
+      recommendations.push({ priority:'LOW', icon:'target', category:'Marketing', action:`Run a 15-20% discount campaign on "${bottom.category}" to clear slow-moving stock and improve cash flow.` });
     }
     predictions.push({
       label:`${top.category} Next Quarter`, icon:'🏷️',

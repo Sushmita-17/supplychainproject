@@ -1,14 +1,40 @@
-/* src/index.css */
+/* SCM Nepal — Unified Design System */
+:root {
+  color-scheme: light;
+  --scm-shell: #10202e;
+  --scm-shell-border: #1d3245;
+  --scm-accent: #0f5a8a;
+  --scm-accent-hover: #0b476e;
+  --scm-accent-soft: #edf5fa;
+  --scm-canvas: #f3f5f7;
+  --scm-surface: #ffffff;
+  --scm-surface-muted: #f8fafb;
+  --scm-border: #d8dee6;
+  --scm-border-soft: #e9edf2;
+  --scm-text: #162330;
+  --scm-text-secondary: #435364;
+  --scm-text-muted: #667788;
+  --scm-success: #0f766e;
+  --scm-success-bg: #ecf7f5;
+  --scm-warning: #b45309;
+  --scm-warning-bg: #fff5e8;
+  --scm-danger: #b42318;
+  --scm-danger-bg: #fef2f1;
+}
+
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
-body {
-  background-color: #f4f4f4;
-  color: #333;
+html,
+body,
+#root {
+  min-height: 100%;
+  background: var(--scm-canvas);
+  color: var(--scm-text);
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 a {
@@ -16,98 +42,163 @@ a {
   color: inherit;
 }
 
-button {
-  cursor: pointer;
-}
-
-.container {
-  padding: 20px;
-}
-
-:root {
-  color-scheme: light;
-  --page-background: #f8fafc;
-  --surface-background: #ffffff;
-  --surface-border: #e2e8f0;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-}
-
-html,
-body,
-#root {
-  min-height: 100%;
-  background: var(--page-background);
-  color: var(--text-primary);
-}
-
 button,
 input,
 select,
 textarea {
+  font-family: inherit;
   color-scheme: light;
 }
 
+button {
+  cursor: pointer;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Shared page primitives */
+.scm-page {
+  padding: 20px 24px 32px;
+  max-width: 1460px;
+  margin: 0 auto;
+}
+
+.scm-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--scm-border);
+}
+
+.scm-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--scm-shell);
+  letter-spacing: -0.01em;
+}
+
+.scm-subtitle {
+  font-size: 12px;
+  color: var(--scm-text-muted);
+  margin-top: 3px;
+}
+
+.scm-panel {
+  background: var(--scm-surface);
+  border: 1px solid var(--scm-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.scm-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 3px;
+  border: 1px solid var(--scm-accent);
+  background: var(--scm-accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.14s ease;
+}
+.scm-btn-primary:hover {
+  background: var(--scm-accent-hover);
+}
+
+.scm-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 3px;
+  border: 1px solid #c4cdd6;
+  background: #ffffff;
+  color: var(--scm-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.scm-btn-secondary:hover {
+  background: var(--scm-surface-muted);
+}
+
+.scm-input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid #bfc9d4;
+  border-radius: 3px;
+  background: #ffffff;
+  color: var(--scm-text);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.scm-input:focus {
+  border-color: var(--scm-accent);
+  box-shadow: 0 0 0 2px rgba(15, 90, 138, 0.14);
+}
+
+/* Recharts crisp light defaults */
+.recharts-cartesian-grid line {
+  stroke: #e5eaef !important;
+}
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: #cbd5df !important;
+}
+.recharts-cartesian-axis-tick-value,
+.recharts-legend-item-text,
+.recharts-text {
+  fill: #516172 !important;
+}
+/* Safety fallback for any remaining inline dark colors in nested modals/sub-views */
 [style*="background: rgb(15, 23, 42)"],
 [style*="background-color: rgb(15, 23, 42)"],
 [style*="background: rgb(30, 41, 59)"],
 [style*="background-color: rgb(30, 41, 59)"] {
-  background: var(--surface-background) !important;
-  color: var(--text-secondary) !important;
-  border-color: var(--surface-border) !important;
+  background: var(--scm-surface) !important;
+  color: var(--scm-text-secondary) !important;
+  border-color: var(--scm-border) !important;
 }
-
-[style*="background: linear-gradient(135deg, rgb(15, 23, 42)"],
-[style*="background: rgba(15, 23, 42"] {
-  background: var(--page-background) !important;
+[style*="background: linear-gradient(135deg, rgb(59, 130, 246)"],
+[style*="background: linear-gradient(135deg, rgb(37, 99, 235)"],
+[style*="background: linear-gradient(135deg, rgb(99, 102, 241)"] {
+  background: var(--scm-accent) !important;
   background-image: none !important;
-  color: var(--text-primary) !important;
-  border-color: var(--surface-border) !important;
 }
-
-[style*="background: rgb(51, 65, 85)"],
-[style*="background-color: rgb(51, 65, 85)"] {
-  background: #f1f5f9 !important;
-  color: #334155 !important;
-}
-
-[style*="background: rgb(71, 85, 105)"],
-[style*="background-color: rgb(71, 85, 105)"] {
-  background: #e2e8f0 !important;
-  color: #334155 !important;
-}
-
 [style*="color: rgb(241, 245, 249)"],
 [style*="color: rgb(226, 232, 240)"] {
-  color: var(--text-primary) !important;
+  color: var(--scm-text) !important;
 }
-
 [style*="color: rgb(203, 213, 225)"],
 [style*="color: rgb(148, 163, 184)"] {
-  color: var(--text-secondary) !important;
+  color: var(--scm-text-secondary) !important;
 }
-
 [style*="rgb(51, 65, 85)"] {
-  border-color: var(--surface-border) !important;
+  border-color: var(--scm-border) !important;
 }
 
-.recharts-cartesian-grid line {
-  stroke: #e2e8f0 !important;
-}
-
-.recharts-cartesian-axis-line,
-.recharts-cartesian-axis-tick-line {
-  stroke: #cbd5e1 !important;
-}
-
-.recharts-cartesian-axis-tick-value,
-.recharts-legend-item-text,
-.recharts-text {
-  fill: #64748b !important;
-}
-
-svg [stroke="#94a3b8"],
-svg [stroke="#64748b"] {
-  stroke: #64748b !important;
+@media (max-width: 900px) {
+  .scm-auth-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .scm-auth-brand-pane {
+    display: none !important;
+  }
+  .scm-page {
+    padding: 16px 14px 28px;
+  }
 }

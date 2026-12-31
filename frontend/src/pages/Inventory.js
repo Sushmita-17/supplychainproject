@@ -3,16 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { BRAND, DEFAULT_CATEGORIES, formatMoney } from '../config/brand';
 import API from '../utils/api';
-
-const CATEGORIES = ['All','Bed','Chair','Sofa','Table','Desk'];
 const LOCATIONS  = ['All','Urban','Suburban','Rural'];
 const BRANDS     = ['All','BrandA','BrandB','BrandC','BrandD'];
-const SEASONS    = ['Spring','Summer','Fall','Winter'];
-const MATERIALS  = ['Wood','Metal','Glass','Plastic','Fabric'];
-const COLORS     = ['Red','Blue','Green','Black','White','Brown','Gray'];
-
-const CATEGORY_ICONS = { Bed:'bed', Chair:'chair', Sofa:'sofa', Table:'table', Desk:'desk', All:'box' };
+const SEASONS    = ['Spring','Summer','Fall','Winter','All Season'];
+const MATERIALS  = ['Wood','Metal','Glass','Plastic','Fabric','Cotton','Leather','Mixed','Other'];
+const COLORS     = ['Black','White','Gray','Brown','Blue','Green','Red','Other'];
 
 function Modal({ title, onClose, children }) {
   return (
@@ -28,7 +25,7 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-const EMPTY = { name:'', category:'Bed', material:'Wood', color:'Brown', location:'Urban', season:'Spring', store_type:'Retail', brand:'BrandA', price:'', cost:'', stock_quantity:'', reorder_point:'10', discount_percentage:'0', delivery_days:'7' };
+const EMPTY = { name:'', category:'General', material:'Other', color:'Black', location:'Urban', season:'All Season', store_type:'Online', brand:'', price:'', cost:'', stock_quantity:'', reorder_point:'10', discount_percentage:'0', delivery_days:'5' };
 
 export default function Inventory() {
   const { user } = useAuth();
@@ -60,11 +57,21 @@ export default function Inventory() {
   
   // Permissions
   const canEdit = isAdmin || isStaff;  // Admin and Staff can add/edit/delete
-  const canOnlyView = isSupplier || isCustomer;  // Supplier and Customer can only view
   const canAdd = isAdmin || isStaff;
   const canDelete = isAdmin || isStaff;
   const canExport = isAdmin || isStaff;
   const canAutoReorder = isAdmin || isStaff;
+  void isSupplier;
+  void isCustomer;
+
+  // Build category list dynamically from loaded inventory + business-neutral defaults
+  const categoryOptions = Array.from(
+    new Set([
+      ...DEFAULT_CATEGORIES,
+      ...items.map(i => i.category).filter(Boolean),
+    ])
+  );
+  const categoryTabs = ['All', ...Array.from(new Set(items.map(i => i.category).filter(Boolean)))];
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
@@ -130,7 +137,7 @@ export default function Inventory() {
 
   const exportCSV = () => {
     if (!canExport) return;
-    window.open('http://localhost:5000/api/reports/export/csv?type=inventory', '_blank');
+    window.open(`${BRAND.apiBaseUrl}/reports/export/csv?type=inventory`, '_blank');
   };
   
   const autoReorder = async () => {
@@ -155,7 +162,7 @@ export default function Inventory() {
       {/* Header */}
       <div style={s.header}>
         <div>
-          <h1 style={s.h1}>{CATEGORY_ICONS[category] || 'box'} Inventory {category !== 'All' ? `— ${category}s` : ''}</h1>
+          <h1 style={s.h1}>Inventory{category !== 'All' ? ` — ${category}` : ''}</h1>
           <p style={s.sub}>{total} products • {stats?.stats?.low_stock_count || 0} low stock</p>
         </div>
         
@@ -179,10 +186,10 @@ export default function Inventory() {
       {stats && (
         <div style={s.statsRow}>
           {[
-            { label:'Total Products', val: stats.stats?.total_products || 0, color:'#3b82f6' },
-            { label:'Total Stock', val: (stats.stats?.total_stock || 0).toLocaleString(), color:'#10b981' },
-            { label:'Stock Value', val: `$${Number(stats.stats?.total_value||0).toLocaleString('en',{maximumFractionDigits:0})}`, color:'#8b5cf6' },
-            { label:'Low Stock', val: stats.stats?.low_stock_count || 0, color:'#ef4444' },
+            { label:'Total Products', val: stats.stats?.total_products || 0, color:'#0f5a8a' },
+            { label:'Total Stock', val: (stats.stats?.total_stock || 0).toLocaleString(), color:'#0f766e' },
+            { label:'Stock Value', val: formatMoney(stats.stats?.total_value || 0, { compact: true }), color:'#10202e' },
+            { label:'Low Stock', val: stats.stats?.low_stock_count || 0, color:'#b42318' },
           ].map(c => (
             <div key={c.label} style={{ ...s.statCard, borderTop:`3px solid ${c.color}` }}>
               <div style={{ color: c.color, fontSize:22, fontWeight:700 }}>{c.val}</div>
@@ -192,12 +199,12 @@ export default function Inventory() {
         </div>
       )}
 
-      {/* Category tabs - Visible to all */}
+      {/* Category tabs - Dynamically built from your business catalog */}
       <div style={s.tabs}>
-        {CATEGORIES.map(cat => (
+        {categoryTabs.map(cat => (
           <button key={cat} onClick={() => { setCategory(cat); setPage(1); }}
             style={{ ...s.tab, ...(category === cat ? s.tabActive : {}) }}>
-            {CATEGORY_ICONS[cat]} {cat}
+            {cat}
           </button>
         ))}
         <button onClick={() => setLowStockOnly(!lowStockOnly)}
@@ -246,18 +253,18 @@ export default function Inventory() {
                       <div style={s.productName}>{item.name}</div>
                       <div style={s.productSub}>{item.season} • {item.store_type}</div>
                     </td>
-                    <td style={s.td}><span style={s.catBadge}>{CATEGORY_ICONS[item.category]} {item.category}</span></td>
+                    <td style={s.td}><span style={s.catBadge}>{item.category || 'General'}</span></td>
                     <td style={s.td}>{item.material}</td>
                     <td style={s.td}>
                       <div style={{ display:'flex', alignItems:'center', gap:6 }}>
-                        <div style={{ width:12, height:12, borderRadius:'50%', background:item.color?.toLowerCase() || '#888', border:'1px solid #475569' }}/>
+                        <div style={{ width:12, height:12, borderRadius:'50%', background:item.color?.toLowerCase() || '#888', border:'1px solid #cbd5e1' }}/>
                         {item.color}
                       </div>
                     </td>
                     <td style={s.td}>{item.location}</td>
-                    <td style={s.td}>{item.brand}</td>
-                    <td style={{ ...s.td, fontWeight:600, color:'#f1f5f9' }}>${Number(item.price).toFixed(2)}</td>
-                    <td style={{ ...s.td, color:'#94a3b8' }}>${Number(item.cost).toFixed(2)}</td>
+                    <td style={s.td}>{item.brand || '—'}</td>
+                    <td style={{ ...s.td, fontWeight:600, color:'#10202e' }}>{formatMoney(item.price, { decimals: 2 })}</td>
+                    <td style={{ ...s.td, color:'#516172' }}>{formatMoney(item.cost, { decimals: 2 })}</td>
                     <td style={{ ...s.td, fontWeight:600 }}>{item.stock_quantity}</td>
                     <td style={{ ...s.td, color:'#64748b' }}>{item.reorder_point}</td>
                     <td style={s.td}>
@@ -306,9 +313,17 @@ export default function Inventory() {
               ))}
               <div style={s.field}>
                 <label style={s.label}>Category</label>
-                <select style={s.input} value={form.category} onChange={e => setForm({...form,category:e.target.value})}>
-                  {['Bed','Chair','Sofa','Table','Desk'].map(c => <option key={c}>{c}</option>)}
-                </select>
+                <input
+                  style={s.input}
+                  list="scm-category-options"
+                  value={form.category || ''}
+                  onChange={e => setForm({...form,category:e.target.value})}
+                  placeholder="Type or select a category"
+                  required
+                />
+                <datalist id="scm-category-options">
+                  {categoryOptions.map(c => <option key={c} value={c} />)}
+                </datalist>
               </div>
               <div style={s.field}>
                 <label style={s.label}>Material</label>
@@ -337,14 +352,13 @@ export default function Inventory() {
               <div style={s.field}>
                 <label style={s.label}>Store Type</label>
                 <select style={s.input} value={form.store_type} onChange={e => setForm({...form,store_type:e.target.value})}>
-                  <option>Online</option><option>Retail</option>
+                  <option>Online</option><option>Retail</option><option>Wholesale</option>
                 </select>
               </div>
               <div style={s.field}>
                 <label style={s.label}>Brand</label>
-                <select style={s.input} value={form.brand} onChange={e => setForm({...form,brand:e.target.value})}>
-                  {BRANDS.filter(b => b !== 'All').map(b => <option key={b}>{b}</option>)}
-                </select>
+                <input style={s.input} type="text" value={form.brand || ''}
+                  onChange={e => setForm({...form,brand:e.target.value})} placeholder="Your brand name" />
               </div>
               {[['price','Price ($)'],['cost','Cost ($)'],['stock_quantity','Stock Quantity'],['reorder_point','Reorder Point'],['discount_percentage','Discount (%)'],['delivery_days','Delivery Days']].map(([k,lbl]) => (
                 <div key={k} style={s.field}>

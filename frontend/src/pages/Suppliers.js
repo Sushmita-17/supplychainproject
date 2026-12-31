@@ -11,7 +11,7 @@ function AdminSuppliersView({ suppliers, onEdit, onDelete, onAddNew }) {
   return (
     <div style={s.page}>
       <div style={s.header}>
-        <h1 style={s.h1}>🚛 Suppliers Management</h1>
+        <h1 style={s.h1}>Suppliers</h1>
         <button onClick={onAddNew} style={s.btnP}><Plus size={16}/> Add Supplier</button>
       </div>
 
@@ -39,8 +39,8 @@ function AdminSuppliersView({ suppliers, onEdit, onDelete, onAddNew }) {
               ))}
             </div>
             <div style={s.cardFooter}>
-              <span style={s.footItem}>Lead time: <b style={{color:'#f1f5f9'}}>{sup.lead_time_days}d</b></span>
-              <span style={s.footItem}>Terms: <b style={{color:'#f1f5f9'}}>{sup.payment_terms}</b></span>
+              <span style={s.footItem}>Lead time: <b style={{color:'#1d2d3e'}}>{sup.lead_time_days}d</b></span>
+              <span style={s.footItem}>Terms: <b style={{color:'#1d2d3e'}}>{sup.payment_terms}</b></span>
             </div>
           </div>
         ))}

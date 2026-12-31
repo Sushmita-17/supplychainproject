@@ -20,10 +20,14 @@ def register():
                      (d['username'], d['email']), fetchone=True)
     if existing:
         return jsonify({'error': 'Username or email already exists'}), 409
+    allowed_signup_roles = {'customer', 'supplier', 'staff'}
+    requested_role = (d.get('role') or 'customer').lower()
+    if requested_role not in allowed_signup_roles:
+        requested_role = 'customer'
     hashed = generate_password_hash(d['password'])
     uid = query(
         "INSERT INTO users (username, email, password_hash, role, full_name, customer_type, company_name) VALUES (%s,%s,%s,%s,%s,%s,%s)",
-        (d['username'], d['email'], hashed, d.get('role', 'staff'), d.get('full_name', ''), d.get('customer_type'), d.get('company_name')),
+        (d['username'], d['email'], hashed, requested_role, d.get('full_name', ''), d.get('customer_type'), d.get('company_name')),
         commit=True
     )
     return jsonify({'message': 'Account created successfully', 'id': uid}), 201
@@ -40,7 +44,7 @@ def login():
         return jsonify({'error': 'Invalid username or password'}), 401
     token = create_token(user)
     user.pop('password_hash', None)
-    redirect_map = {'admin': '/dashboard', 'staff': '/dashboard', 'supplier': '/shipments', 'customer': '/'}
+    redirect_map = {'admin': '/admin/dashboard', 'staff': '/staff/dashboard', 'supplier': '/shipments', 'customer': '/purchases'}
     return jsonify({'token': token, 'user': user, 'redirect': redirect_map.get(user['role'], '/')})
 
 

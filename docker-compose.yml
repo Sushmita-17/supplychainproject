@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: scm_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: supply_chain_db
+      MYSQL_USER: scm_user
+      MYSQL_PASSWORD: scm_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./backend/vendor_schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    networks:
+      - scm_network
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: scm_backend
+    ports:
+      - "5000:5000"
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: scm_user
+      DB_PASSWORD: scm_password
+      DB_NAME: supply_chain_db
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY}
+    depends_on:
+      - mysql
+    networks:
+      - scm_network
+    volumes:
+      - ./backend:/app
+
+  frontend:
+    image: node:16-alpine
+    container_name: scm_frontend
+    working_dir: /app
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+    command: sh -c "npm install && npm start"
+    depends_on:
+      - backend
+    networks:
+      - scm_network
+
+volumes:
+  mysql_data:
+
+networks:
+  scm_network:
+    driver: bridge

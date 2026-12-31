@@ -1,9 +1,10 @@
 // src/pages/Reports.js
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { BRAND, formatMoney } from '../config/brand';
 import API from '../utils/api';
 
-const COLORS = ['#3b82f6','#10b981','#8b5cf6','#f59e0b','#ef4444','#06b6d4','#ec4899'];
+const COLORS = ['#0f5a8a','#0f766e','#314152','#b45309','#b42318','#4f6b87','#667788'];
 
 export default function Reports() {
   const [inventory, setInventory]   = useState([]);
@@ -31,8 +32,8 @@ export default function Reports() {
     }).finally(() => setLoading(false));
   }, []);
 
-  const fmt  = n => `$${Number(n||0).toLocaleString('en',{maximumFractionDigits:0})}`;
-  const fmtK = n => n >= 1000 ? `$${(n/1000).toFixed(1)}K` : fmt(n);
+  const fmt  = n => formatMoney(n);
+  const fmtK = n => formatMoney(n, { compact: true });
 
   // Summary stats
   const totalRevenue  = sales.reduce((a,s)  => a + Number(s.revenue||0),      0);
@@ -73,11 +74,11 @@ export default function Reports() {
       <div style={s.header}>
         <h1 style={s.h1}>Reports & Analytics</h1>
         <div style={{ display:'flex', gap:8 }}>
-          <button onClick={() => window.open('http://localhost:5000/api/reports/export/csv', '_blank')}
-            style={s.exportBtn('#10b981')}>Export CSV</button>
-          <button onClick={() => window.open('http://localhost:5000/api/reports/export/excel', '_blank')}
-            style={s.exportBtn('#3b82f6')}>Export Excel</button>
-          <button onClick={() => window.open('http://localhost:5000/api/reports/export/pdf', '_blank')}
+          <button onClick={() => window.open(`${BRAND.apiBaseUrl}/reports/export/csv`, '_blank')}
+            style={s.exportBtn('#0f766e')}>Export CSV</button>
+          <button onClick={() => window.open(`${BRAND.apiBaseUrl}/reports/export/excel`, '_blank')}
+            style={s.exportBtn('#0f5a8a')}>Export Excel</button>
+          <button onClick={() => window.open(`${BRAND.apiBaseUrl}/reports/export/pdf`, '_blank')}
             style={s.exportBtn('#8b5cf6')}>Export PDF</button>
         </div>
       </div>

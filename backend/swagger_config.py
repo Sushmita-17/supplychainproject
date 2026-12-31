@@ -1,6 +1,7 @@
 """
 Swagger/OpenAPI Configuration for Interactive API Documentation
 """
+import os
 
 SWAGGER_CONFIG = {
     "title": "SAP-Style Supply Chain Management API",
@@ -37,7 +38,7 @@ SWAGGER_CONFIG = {
     },
     "servers": [
         {
-            "url": "http://localhost:5000/api",
+            "url": os.getenv("API_PUBLIC_URL", "http://localhost:5000/api"),
             "description": "Development server"
         }
     ],

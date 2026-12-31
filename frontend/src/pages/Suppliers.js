@@ -1,5 +1,5 @@
 import { AlertCircle, DollarSign, Edit2, FileText, Lock, Mail, Phone, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import API from '../utils/api';
 
@@ -61,12 +61,7 @@ function SupplierPortalView({ supplierId, supplierName, onLogout }) {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    loadPurchases();
-    loadPayments();
-  }, [supplierId]);
-
-  const loadPurchases = async () => {
+  const loadPurchases = useCallback(async () => {
     setLoading(true);
     try {
       const res = await API.get(`/suppliers/${supplierId}/purchases`);
@@ -76,16 +71,21 @@ function SupplierPortalView({ supplierId, supplierName, onLogout }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [supplierId]);
 
-  const loadPayments = async () => {
+  const loadPayments = useCallback(async () => {
     try {
       const res = await API.get(`/suppliers/${supplierId}/payments`);
       setPayments(res.data.items || []);
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to load payments');
     }
-  };
+  }, [supplierId]);
+
+  useEffect(() => {
+    loadPurchases();
+    loadPayments();
+  }, [loadPayments, loadPurchases]);
 
   const openPaymentModal = (purchase) => {
     setSelectedPurchase(purchase);

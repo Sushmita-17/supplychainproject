@@ -105,7 +105,7 @@ This is a professional, enterprise-grade vendor management system built with SAP
 
 ### 1. Run the Database Schema
 ```bash
-mysql -u root -p supply_chain_db < backend/vendor_schema.sql
+mysql -u root -p supply_chain_db < backend/migrations/001_initial_schema.sql
 ```
 
 ### 2. Backend is Already Configured

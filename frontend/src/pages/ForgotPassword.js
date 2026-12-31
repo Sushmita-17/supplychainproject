@@ -49,7 +49,7 @@ export default function ForgotPassword() {
   const resetPassword = async (e) => {
     e.preventDefault();
     if (password !== password2) return toast.error('Passwords do not match.');
-    if (password.length < 6) return toast.error('Password must be at least 6 characters.');
+    if (password.length < 8) return toast.error('Password must be at least 8 characters.');
     setLoading(true);
     try {
       await API.post('/auth/reset-password', { token, new_password: password });
@@ -153,7 +153,7 @@ export default function ForgotPassword() {
               className="scm-input"
               type="password"
               required
-              placeholder="Minimum 6 characters"
+              placeholder="Minimum 8 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />

@@ -98,17 +98,17 @@ function EsewaUI({ amount, onPay, onClose }) {
         </div>
         <div style={pw.eField}>
           <label style={pw.eLabel}>📱 📱 📱 📱 eSewa ID (Phone/Email)</label>
-          <input style={pw.eInput} placeholder="9806800001"
+          <input style={pw.eInput} placeholder="eSewa ID"
             value={id} onChange={e => setId(e.target.value)}/>
         </div>
         <div style={pw.eField}>
           <label style={pw.eLabel}>Password</label>
-          <input style={pw.eInput} type="password" placeholder="Nepal@123"
+          <input style={pw.eInput} type="password" placeholder="Password"
             value={pwd} onChange={e => setPwd(e.target.value)}/>
         </div>
         <div style={pw.eField}>
           <label style={pw.eLabel}>Token</label>
-          <input style={pw.eInput} placeholder="123456" maxLength={6}
+          <input style={pw.eInput} placeholder="Token" maxLength={6}
             value={token} onChange={e => setToken(e.target.value)}/>
         </div>
         <div style={pw.esewaSecure}>
@@ -154,10 +154,7 @@ function CashUI({ amount, onPay, onClose }) {
 // ── Payment Modal ──
 function PaymentModal({ sale, onClose, onDone }) {
   const [method, setMethod] = useState(null);
-  const [processing, setProcessing] = useState(false);
-
   const handlePay = async (m, details) => {
-    setProcessing(true);
     try {
       if (m === 'cash') {
         await API.post('/payments/cash', {
@@ -205,7 +202,7 @@ function PaymentModal({ sale, onClose, onDone }) {
       }
     } catch(err) {
       toast.error(err.response?.data?.error || 'Payment failed');
-    } finally { setProcessing(false); }
+    }
   };
 
   if (method === 'khalti') return (

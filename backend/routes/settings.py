@@ -1,138 +1,111 @@
 from flask import Blueprint, request, jsonify
-from functools import wraps
-import jwt
-import os
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from auth_helper import token_required
+from db import query
+from tenant import organization_id, tenant_required
 
 settings_bp = Blueprint('settings', __name__)
-
-from auth_helper import token_required, SECRET_KEY
-
-# ── Helper: add CORS headers to ANY response ──────────────────
-def add_cors(response):
-    response.headers['Access-Control-Allow-Origin'] = '*'
-    response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
-    response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, PATCH, OPTIONS'
-    return response
-
-# ── Token decorator that returns CORS-safe errors ─────────────
-def token_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        token = None
-
-        if 'Authorization' in request.headers:
-            auth_header = request.headers['Authorization']
-            if auth_header.startswith('Bearer '):
-                token = auth_header.split(' ')[1]
-
-        if not token:
-            res = jsonify({'error': 'Token is missing'})
-            res.status_code = 401
-            return add_cors(res)
-
-        try:
-            data = jwt.decode(token, SECRET_KEY, algorithms=['HS256'])
-            current_user_id = data.get('user_id') or data.get('id')
-            current_user_role = data.get('role', 'customer')
-        except jwt.ExpiredSignatureError:
-            res = jsonify({'error': 'Token has expired'})
-            res.status_code = 401
-            return add_cors(res)
-        except jwt.InvalidTokenError:
-            res = jsonify({'error': 'Invalid token'})
-            res.status_code = 401
-            return add_cors(res)
-
-        return f(current_user_id, current_user_role, *args, **kwargs)
-    return decorated
-
-# ── OPTIONS preflight for all settings routes ─────────────────
-@settings_bp.route('/', defaults={'path': ''}, methods=['OPTIONS'])
-@settings_bp.route('/<path:path>', methods=['OPTIONS'])
-def options_handler(path=''):
-    res = jsonify({})
-    return add_cors(res), 200
 
 # ── GET /api/settings/ ────────────────────────────────────────
 @settings_bp.route('/', methods=['GET'])
 @token_required
-def get_settings(current_user_id, current_user_role):
-    try:
-        # Replace this block with your actual DB query
-        # Example: user = User.query.get(current_user_id)
-        settings_data = {
-            'user_id': current_user_id,
-            'role': current_user_role,
-            'notifications_enabled': True,
+@tenant_required
+def get_settings(current_user):
+    org_id = organization_id(current_user)
+    user = query(
+        "SELECT id, organization_id, username, email, role, full_name, phone, department, position "
+        "FROM users WHERE id=%s AND organization_id=%s",
+        (current_user['id'], org_id),
+        fetchone=True,
+    )
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+    return jsonify({
+        'status': 'success',
+        'profile': user,
+        'settings': {
             'theme': 'light',
-            'language': 'en',
-        }
-        res = jsonify({'status': 'success', 'data': settings_data})
-        return add_cors(res), 200
-
-    except Exception as e:
-        res = jsonify({'error': str(e)})
-        return add_cors(res), 500
+            'language': 'english',
+            'notifications_enabled': True,
+            'email_alerts': True,
+            'low_stock_alerts': True,
+            'currency': 'NPR',
+            'timezone': 'Asia/Kathmandu',
+            'date_format': 'DD/MM/YYYY',
+            'compact_view': False,
+        },
+        'data': user,
+    })
 
 # ── PUT /api/settings/profile ─────────────────────────────────
 @settings_bp.route('/profile', methods=['PUT'])
 @token_required
-def update_profile(current_user_id, current_user_role):
-    try:
-        data = request.get_json()
-        if not data:
-            res = jsonify({'error': 'No data provided'})
-            return add_cors(res), 400
+@tenant_required
+def update_profile(current_user):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
 
-        # Replace with your actual DB update logic
-        # Example: User.query.filter_by(id=current_user_id).update(data)
-        res = jsonify({'status': 'success', 'message': 'Profile updated'})
-        return add_cors(res), 200
-
-    except Exception as e:
-        res = jsonify({'error': str(e)})
-        return add_cors(res), 500
+    org_id = organization_id(current_user)
+    query(
+        "UPDATE users SET full_name=%s, email=%s, phone=%s, department=%s, position=%s "
+        "WHERE id=%s AND organization_id=%s",
+        (
+            data.get('full_name'),
+            data.get('email'),
+            data.get('phone'),
+            data.get('department'),
+            data.get('position'),
+            current_user['id'],
+            org_id,
+        ),
+        commit=True,
+    )
+    return jsonify({'status': 'success', 'message': 'Profile updated'})
 
 # ── PUT /api/settings/change-password ────────────────────────
 @settings_bp.route('/change-password', methods=['PUT'])
 @token_required
-def change_password(current_user_id, current_user_role):
-    try:
-        data = request.get_json()
-        if not data:
-            res = jsonify({'error': 'No data provided'})
-            return add_cors(res), 400
+@tenant_required
+def change_password(current_user):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
 
-        old_password = data.get('old_password')
-        new_password = data.get('new_password')
+    old_password = data.get('current_password')
+    new_password = data.get('new_password')
+    if not old_password or not new_password:
+        return jsonify({'error': 'Current password and new password are required'}), 400
+    if len(new_password) < 8:
+        return jsonify({'error': 'Password must be at least 8 characters'}), 400
 
-        if not old_password or not new_password:
-            res = jsonify({'error': 'Both old and new password are required'})
-            return add_cors(res), 400
+    org_id = organization_id(current_user)
+    user = query(
+        "SELECT password_hash FROM users WHERE id=%s AND organization_id=%s",
+        (current_user['id'], org_id),
+        fetchone=True,
+    )
+    if not user or not check_password_hash(user['password_hash'], old_password):
+        return jsonify({'error': 'Current password is incorrect'}), 400
 
-        # Replace with your actual password change logic
-        # Example: verify old_password hash, update with new hash
-        res = jsonify({'status': 'success', 'message': 'Password changed'})
-        return add_cors(res), 200
-
-    except Exception as e:
-        res = jsonify({'error': str(e)})
-        return add_cors(res), 500
+    query(
+        "UPDATE users SET password_hash=%s WHERE id=%s AND organization_id=%s",
+        (generate_password_hash(new_password), current_user['id'], org_id),
+        commit=True,
+    )
+    return jsonify({'status': 'success', 'message': 'Password changed'})
 
 # ── PUT /api/settings/update ──────────────────────────────────
 @settings_bp.route('/update', methods=['PUT'])
 @token_required
-def update_settings(current_user_id, current_user_role):
-    try:
-        data = request.get_json()
-        if not data:
-            res = jsonify({'error': 'No data provided'})
-            return add_cors(res), 400
-
-        # Replace with your actual settings update logic
-        res = jsonify({'status': 'success', 'message': 'Settings updated', 'data': data})
-        return add_cors(res), 200
-
-    except Exception as e:
-        res = jsonify({'error': str(e)})
-        return add_cors(res), 500
+@tenant_required
+def update_settings(current_user):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+    return jsonify({
+        'status': 'success',
+        'message': 'Settings accepted',
+        'data': data,
+    })

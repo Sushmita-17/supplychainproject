@@ -166,7 +166,6 @@ export default function Forecast() {
     setError(null);
     API.get('/forecast')
       .then(r => {
-        console.log('[Forecast] API response:', r.data);
         setData(r.data);
       })
       .catch(err => {

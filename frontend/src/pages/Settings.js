@@ -78,7 +78,7 @@ export default function Settings() {
   const changePassword = async (e) => {
     e.preventDefault();
     if (passwords.new_password !== passwords.confirm_password) return toast.error('Passwords do not match');
-    if (passwords.new_password.length < 6) return toast.error('Minimum 6 characters required');
+    if (passwords.new_password.length < 8) return toast.error('Minimum 8 characters required');
     setLoading(true);
     try {
       await API.put('/settings/change-password', {

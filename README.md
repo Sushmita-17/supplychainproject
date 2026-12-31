@@ -27,7 +27,7 @@ You need Python, Node.js and MySQL.
    DB_PASSWORD=
    DB_NAME=supply_chain_db
    ```
-4. Optional, load the sample furniture data: `python run_import.py`
+4. Optional, load the sample furniture data: `python import_csv.py`
 5. Start the API (it runs on port 5000): `python app.py`
 6. In another terminal start the frontend:
    ```bash

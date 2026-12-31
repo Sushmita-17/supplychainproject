@@ -2,13 +2,8 @@ import {
   Search, 
   Filter, 
   Plus, 
-  Edit, 
-  Trash, 
-  Check, 
   X, 
-  RefreshCw, 
-  ChevronDown,
-  MoreVertical
+  RefreshCw
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -47,10 +42,6 @@ export default function Vendors() {
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVendor, setSelectedVendor] = useState(null);
-  const [showDetailModal, setShowDetailModal] = useState(false);
-  const [performanceData, setPerformanceData] = useState([]);
-  const [complianceData, setComplianceData] = useState([]);
-  const [workflowHistory, setWorkflowHistory] = useState([]);
   const [pendingApprovals, setPendingApprovals] = useState([]);
   const [showApprovalsPanel, setShowApprovalsPanel] = useState(false);
 
@@ -61,7 +52,7 @@ export default function Vendors() {
 
   useEffect(() => {
     filterVendors();
-  }, [vendors, activeTab, searchQuery]);
+  }, [vendors, activeTab, searchQuery]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadVendors = async () => {
     setLoading(true);
@@ -115,23 +106,8 @@ export default function Vendors() {
     setShowModal(true);
   };
 
-  const openDetail = async (vendor) => {
+  const openDetail = (vendor) => {
     setSelectedVendor(vendor);
-    setShowDetailModal(true);
-    
-    // Load related data
-    try {
-      const [perfRes, compRes, histRes] = await Promise.all([
-        API.get(`/vendors/${vendor.id}/performance`),
-        API.get(`/vendors/${vendor.id}/compliance`),
-        API.get(`/vendors/${vendor.id}/history`)
-      ]);
-      setPerformanceData(perfRes.data.items || []);
-      setComplianceData(compRes.data.items || []);
-      setWorkflowHistory(histRes.data.items || []);
-    } catch (err) {
-      console.error('Failed to load vendor details');
-    }
   };
 
   const save = async (e) => {

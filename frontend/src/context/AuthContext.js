@@ -30,10 +30,8 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
-    console.log('Logout function called');
-    localStorage.clear();  // Clear everything
+    localStorage.clear();
     setUser(null);
-    console.log('LocalStorage cleared');
   };
 
   return (

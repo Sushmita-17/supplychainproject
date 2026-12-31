@@ -1,5 +1,5 @@
 // src/pages/Purchases.js
-import { Plus, Smartphone, Lock, Shield, CheckCircle, Wallet, Banknote, HelpCircle } from 'lucide-react';
+import { Plus, Smartphone, Lock, Shield, CheckCircle, Banknote, HelpCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -94,9 +94,9 @@ function EsewaUI({ amount, onPay, onClose }) {
             <span style={{ color:'#60BB46', fontWeight:800, fontSize:16 }}>${total.toFixed(2)}</span>
           </div>
         </div>
-        <div style={pw.eField}><label style={pw.eLabel}><Smartphone size={14} style={{ marginRight: 4 }}/> eSewa ID</label><input style={pw.eInput} placeholder="9806800001" value={id} onChange={e => setId(e.target.value)}/></div>
-        <div style={pw.eField}><label style={pw.eLabel}><Lock size={14} style={{ marginRight: 4 }}/> Password</label><input style={pw.eInput} type="password" placeholder="Nepal@123" value={pwd} onChange={e => setPwd(e.target.value)}/></div>
-        <div style={pw.eField}><label style={pw.eLabel}><HelpCircle size={14} style={{ marginRight: 4 }}/> Token</label><input style={pw.eInput} placeholder="123456" maxLength={6} value={token} onChange={e => setToken(e.target.value)}/></div>
+        <div style={pw.eField}><label style={pw.eLabel}><Smartphone size={14} style={{ marginRight: 4 }}/> eSewa ID</label>        <input style={pw.eInput} placeholder="eSewa ID" value={id} onChange={e => setId(e.target.value)}/></div>
+        <div style={pw.eField}><label style={pw.eLabel}><Lock size={14} style={{ marginRight: 4 }}/> Password</label>        <input style={pw.eInput} type="password" placeholder="Password" value={pwd} onChange={e => setPwd(e.target.value)}/></div>
+        <div style={pw.eField}><label style={pw.eLabel}><HelpCircle size={14} style={{ marginRight: 4 }}/> Token</label>        <input style={pw.eInput} placeholder="Token" maxLength={6} value={token} onChange={e => setToken(e.target.value)}/></div>
         <div style={pw.esewaSecure}><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Shield size={14} /> 256-bit SSL</span><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><CheckCircle size={14} /> NRB Approved</span></div>
         <button onClick={() => onPay('esewa', { id, pwd, token })} style={pw.esewaPayBtn}>
           Pay ${total.toFixed(2)} via eSewa

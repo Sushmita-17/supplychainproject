@@ -1,7 +1,13 @@
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent / '.env')
+
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
-from seed_demo_users import seed_demo_users
+from config import get_required_env
 from security import secure_headers, ip_filter
 from swagger_config import SWAGGER_CONFIG, SWAGGER_PATHS
 
@@ -32,12 +38,12 @@ from routes.mcp import mcp_bp
 from routes.security import security_bp
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.getenv('FLASK_SECRET_KEY') or os.getenv('JWT_SECRET_KEY') or os.getenv('SECRET_KEY') or 'dev-only-unsafe-secret'
+app.config['SECRET_KEY'] = get_required_env('FLASK_SECRET_KEY')
 app.config['PROPAGATE_EXCEPTIONS'] = False
 app.url_map.strict_slashes = False
 
 # ── CORS: allow configured origins on all /api/* routes ──
-raw_origins = os.getenv('CORS_ORIGINS', 'http://localhost:3000')
+raw_origins = get_required_env('CORS_ORIGINS')
 allowed_origins = [o.strip() for o in raw_origins.split(',') if o.strip()]
 
 CORS(app,
@@ -167,12 +173,6 @@ def internal_error(error):
     return jsonify({'error': 'Internal server error'}), 500
 
 if __name__ == '__main__':
-    if os.getenv('SEED_DEMO_USERS', 'false').lower() == 'true':
-        try:
-            seed_demo_users()
-        except Exception as error:
-            print(f"[!] Demo accounts not initialized; check DB_* settings: {error}")
-
     host = os.getenv('FLASK_HOST', '0.0.0.0')
     port = int(os.getenv('FLASK_PORT', '5000'))
     debug = os.getenv('FLASK_DEBUG', 'false').lower() == 'true'

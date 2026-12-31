@@ -5,3 +5,5 @@ werkzeug
 pyjwt
 pandas
 ollama
+python-dotenv
+requests

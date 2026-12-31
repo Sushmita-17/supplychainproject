@@ -1,12 +1,16 @@
 import smtplib
+import os
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
-GMAIL_USER     = 'adhikarisusmita812@gmail.com'
+GMAIL_USER = os.getenv('GMAIL_USER', '')
 GMAIL_PASSWORD = os.getenv('GMAIL_APP_PASSWORD', '')
-FRONTEND_URL   = 'http://192.168.56.1:3000'
+FRONTEND_URL = os.getenv('FRONTEND_URL', '')
 
 def send_email(to_email, subject, html_body):
+    if not GMAIL_USER or not GMAIL_PASSWORD:
+        print('Email error: GMAIL_USER and GMAIL_APP_PASSWORD are required')
+        return False
     try:
         msg = MIMEMultipart('alternative')
         msg['Subject'] = subject

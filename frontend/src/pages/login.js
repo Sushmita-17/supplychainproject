@@ -124,33 +124,6 @@ export default function Login() {
         </button>
       </form>
 
-      <div style={s.dividerRow}>
-        <span style={s.dividerLine} />
-        <span style={s.dividerText}>Demo Accounts</span>
-        <span style={s.dividerLine} />
-      </div>
-
-      <div style={s.demoGrid}>
-        <button
-          type="button"
-          style={s.demoBtn}
-          onClick={() => setForm({ username: 'demo_admin', password: 'Admin@123' })}
-        >
-          <div style={s.demoRole}>Owner / Admin</div>
-          <div style={s.demoMeta}>Full access &amp; governance</div>
-          <div style={s.demoUser}>demo_admin</div>
-        </button>
-        <button
-          type="button"
-          style={s.demoBtn}
-          onClick={() => setForm({ username: 'demo_staff', password: 'Staff@123' })}
-        >
-          <div style={s.demoRole}>Operations Staff</div>
-          <div style={s.demoMeta}>Limited daily execution</div>
-          <div style={s.demoUser}>demo_staff</div>
-        </button>
-      </div>
-
       <p style={s.footer}>
         New trade partner or team member?{' '}
         <Link to="/register" style={s.linkStrong}>Create an account</Link>
@@ -230,53 +203,6 @@ const s = {
   linkStrong: {
     color: '#0f5a8a',
     fontWeight: 600,
-  },
-  dividerRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    margin: '20px 0 12px',
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    background: '#e5eaef',
-  },
-  dividerText: {
-    fontSize: 10,
-    fontWeight: 700,
-    color: '#667788',
-    textTransform: 'uppercase',
-    letterSpacing: '0.07em',
-    whiteSpace: 'nowrap',
-  },
-  demoGrid: {
-    display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
-    gap: 8,
-  },
-  demoBtn: {
-    background: '#f8fafb',
-    border: '1px solid #d8dee6',
-    borderRadius: 3,
-    padding: '9px 10px',
-    textAlign: 'left',
-  },
-  demoRole: {
-    fontSize: 12,
-    fontWeight: 700,
-    color: '#0f5a8a',
-  },
-  demoMeta: {
-    fontSize: 10.5,
-    color: '#516172',
-    marginTop: 2,
-  },
-  demoUser: {
-    fontSize: 10.5,
-    color: '#162330',
-    marginTop: 4,
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
   },
   footer: {
     fontSize: 12,

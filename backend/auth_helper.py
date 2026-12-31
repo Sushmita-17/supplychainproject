@@ -1,17 +1,19 @@
 import os
+from datetime import datetime, timedelta
 import jwt
 import functools
 from flask import request, jsonify
+from config import get_required_env
 
-SECRET_KEY = os.getenv('JWT_SECRET_KEY') or os.getenv('FLASK_SECRET_KEY') or os.getenv('SECRET_KEY') or 'dev-only-unsafe-secret'
+SECRET_KEY = get_required_env('JWT_SECRET_KEY')
+TOKEN_EXPIRATION_HOURS = int(os.getenv('JWT_EXPIRATION_HOURS', '24'))
 
 def create_token(user):
-    import datetime
     payload = {
         'id': user['id'],
         'username': user['username'],
         'role': user['role'],
-        'exp': datetime.datetime.utcnow() + datetime.timedelta(days=7)
+        'exp': datetime.utcnow() + timedelta(hours=TOKEN_EXPIRATION_HOURS)
     }
     return jwt.encode(payload, SECRET_KEY, algorithm='HS256')
 

@@ -11,14 +11,6 @@ export const BRAND = {
   apiBaseUrl: process.env.REACT_APP_API_URL || 'http://localhost:5000/api',
 };
 
-export const DEMO_CONFIG = {
-  enabled: process.env.REACT_APP_SHOW_DEMO_ACCOUNTS === 'true',
-  adminUser: process.env.REACT_APP_DEMO_ADMIN_USER || '',
-  adminPassword: process.env.REACT_APP_DEMO_ADMIN_PASSWORD || '',
-  staffUser: process.env.REACT_APP_DEMO_STAFF_USER || '',
-  staffPassword: process.env.REACT_APP_DEMO_STAFF_PASSWORD || '',
-};
-
 export const NEPAL_TRADE_HUBS = [
   'Kathmandu',
   'Lalitpur',

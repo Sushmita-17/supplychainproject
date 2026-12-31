@@ -12,17 +12,21 @@ from auth_helper import token_required, role_required
 
 payments_bp = Blueprint('payments', __name__)
 
-KHALTI_SECRET_KEY  = 'test_secret_key_khalti'
-ESEWA_PRODUCT_CODE = 'EPAYTEST'
-ESEWA_SECRET       = '8gBm/:&EnhH.1/q'
-FRONTEND_URL       = 'http://192.168.56.1:3000'
-USD_TO_NPR         = 133.50
+KHALTI_SECRET_KEY = os.getenv('KHALTI_SECRET_KEY', '')
+ESEWA_PRODUCT_CODE = os.getenv('ESEWA_PRODUCT_CODE', '')
+ESEWA_SECRET = os.getenv('ESEWA_SECRET', '')
+FRONTEND_URL = os.getenv('FRONTEND_URL', '')
+USD_TO_NPR = float(os.getenv('USD_TO_NPR', '133.50'))
 
 PRIVILEGED_ROLES = ('admin', 'staff', 'manager')
 
 
 def to_npr(usd_amount: float) -> float:
     return round(float(usd_amount) * USD_TO_NPR, 2)
+
+
+def payment_configured(*values):
+    return all(value.strip() for value in values if isinstance(value, str))
 
 
 def cap_sandbox_amount(amount_usd: float) -> float:
@@ -180,6 +184,8 @@ def cash_payment(current_user):
 @payments_bp.route('/khalti/initiate', methods=['POST'])
 @token_required
 def khalti_initiate(current_user):
+    if not payment_configured(KHALTI_SECRET_KEY, FRONTEND_URL):
+        return jsonify({'error': 'Khalti payment is not configured'}), 503
     d = request.json
     amount_usd = cap_sandbox_amount(float(d.get('amount', 0)))
     
@@ -282,6 +288,8 @@ def khalti_verify(current_user):
 @payments_bp.route('/esewa/initiate', methods=['POST'])
 @token_required
 def esewa_initiate(current_user):
+    if not payment_configured(ESEWA_PRODUCT_CODE, ESEWA_SECRET, FRONTEND_URL):
+        return jsonify({'error': 'eSewa payment is not configured'}), 503
     d = request.json
     amount_usd = cap_sandbox_amount(float(d.get('amount', 0)))
     

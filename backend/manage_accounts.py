@@ -6,7 +6,7 @@ from werkzeug.security import generate_password_hash
 from db import query
 
 
-def create_account(username, email, password, role):
+def create_account(username, email, password, role, organization_slug='default'):
     existing = query(
         "SELECT id FROM users WHERE username=%s OR email=%s",
         (username, email),
@@ -15,18 +15,31 @@ def create_account(username, email, password, role):
     if existing:
         raise RuntimeError("Username or email already exists")
 
-    query(
+    organization = query(
+        "SELECT id FROM organizations WHERE slug=%s",
+        (organization_slug,),
+        fetchone=True,
+    )
+    if not organization:
+        raise RuntimeError("Organization not found")
+
+    user_id = query(
         "INSERT INTO users "
-        "(username, email, password_hash, role, full_name, is_active) "
-        "VALUES (%s, %s, %s, %s, %s, 1)",
-        (username, email, generate_password_hash(password), role, username),
+        "(organization_id, username, email, password_hash, role, full_name, is_active) "
+        "VALUES (%s, %s, %s, %s, %s, %s, 1)",
+        (organization['id'], username, email, generate_password_hash(password), role, username),
+        commit=True,
+    )
+    query(
+        "INSERT INTO organization_members (organization_id, user_id, role) VALUES (%s,%s,%s)",
+        (organization['id'], user_id, 'owner' if role == 'admin' else role),
         commit=True,
     )
 
 
 def change_role(username, role):
     user = query(
-        "SELECT id FROM users WHERE username=%s",
+        "SELECT id, organization_id FROM users WHERE username=%s",
         (username,),
         fetchone=True,
     )
@@ -38,6 +51,13 @@ def change_role(username, role):
         (role, user["id"]),
         commit=True,
     )
+    if user.get("organization_id"):
+        query(
+            "UPDATE organization_members SET role=%s, is_active=1 "
+            "WHERE organization_id=%s AND user_id=%s",
+            (role, user["organization_id"], user["id"]),
+            commit=True,
+        )
 
 
 def main():
@@ -48,6 +68,7 @@ def main():
     create.add_argument("role", choices=("admin", "staff"))
     create.add_argument("username")
     create.add_argument("email")
+    create.add_argument("--organization", default="default")
 
     promote = subparsers.add_parser("promote", help="Promote an existing account")
     promote.add_argument("username")
@@ -62,7 +83,7 @@ def main():
             raise RuntimeError("Passwords do not match")
         if len(password) < 8:
             raise RuntimeError("Password must be at least 8 characters")
-        create_account(args.username, args.email, password, args.role)
+        create_account(args.username, args.email, password, args.role, args.organization)
         print(f"Created {args.role} account: {args.username}")
     else:
         change_role(args.username, args.role)

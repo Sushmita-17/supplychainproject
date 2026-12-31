@@ -13,9 +13,41 @@ def create_token(user):
         'id': user['id'],
         'username': user['username'],
         'role': user['role'],
+        'organization_id': user.get('organization_id'),
         'exp': datetime.utcnow() + timedelta(hours=TOKEN_EXPIRATION_HOURS)
     }
     return jwt.encode(payload, SECRET_KEY, algorithm='HS256')
+
+
+def _resolve_current_user(token):
+    data = jwt.decode(token, SECRET_KEY, algorithms=['HS256'])
+    from db import query
+
+    db_user = query(
+        "SELECT id, username, role, organization_id, is_active "
+        "FROM users WHERE id=%s",
+        (data['id'],),
+        fetchone=True,
+    )
+    if not db_user or not db_user.get('is_active'):
+        return None, ('User is inactive', 401)
+
+    organization_id = db_user.get('organization_id')
+    if organization_id:
+        organization = query(
+            "SELECT id, status FROM organizations WHERE id=%s",
+            (organization_id,),
+            fetchone=True,
+        )
+        if not organization or organization.get('status') != 'active':
+            return None, ('Organization is inactive', 403)
+
+    return {
+        'id': db_user['id'],
+        'username': db_user['username'],
+        'role': db_user['role'],
+        'organization_id': organization_id,
+    }, None
 
 def token_required(f):
     @functools.wraps(f)
@@ -27,12 +59,9 @@ def token_required(f):
         if not token:
             return jsonify({'error': 'Token missing'}), 401
         try:
-            data = jwt.decode(token, SECRET_KEY, algorithms=['HS256'])
-            current_user = {
-                'id': data['id'],
-                'username': data['username'],
-                'role': data['role']
-            }
+            current_user, error = _resolve_current_user(token)
+            if error:
+                return jsonify({'error': error[0]}), error[1]
         except jwt.ExpiredSignatureError:
             return jsonify({'error': 'Token expired'}), 401
         except Exception:
@@ -51,12 +80,9 @@ def role_required(*allowed_roles):
             if not token:
                 return jsonify({'error': 'Token missing'}), 401
             try:
-                data = jwt.decode(token, SECRET_KEY, algorithms=['HS256'])
-                current_user = {
-                    'id': data['id'],
-                    'username': data['username'],
-                    'role': data['role']
-                }
+                current_user, error = _resolve_current_user(token)
+                if error:
+                    return jsonify({'error': error[0]}), error[1]
             except jwt.ExpiredSignatureError:
                 return jsonify({'error': 'Token expired'}), 401
             except Exception:

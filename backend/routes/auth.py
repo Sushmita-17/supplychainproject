@@ -7,9 +7,14 @@ from auth_helper import create_token, token_required
 from email_helper import send_reset_link_email, send_otp_email
 import secrets
 import random
+import re
 from datetime import datetime, timedelta
 
 auth_bp = Blueprint('auth', __name__)
+
+def _organization_slug(value):
+    slug = re.sub(r'[^a-z0-9]+', '-', value.lower()).strip('-')
+    return slug or 'organization'
 
 @auth_bp.route('/register', methods=['POST'])
 def register():
@@ -27,11 +32,30 @@ def register():
     requested_role = str(d.get('role') or 'customer').lower()
     if requested_role not in {'customer', 'supplier'}:
         return jsonify({'error': 'Admin and staff accounts must be assigned by an administrator'}), 403
+    base_slug = _organization_slug(d.get('company_name') or d['username'])
+    slug = base_slug
+    suffix = 2
+    while query("SELECT id FROM organizations WHERE slug=%s", (slug,), fetchone=True):
+        slug = f"{base_slug}-{suffix}"
+        suffix += 1
+    organization_name = d.get('company_name') or f"{d['username']} Organization"
+    organization_id = query(
+        "INSERT INTO organizations (name, slug, status) VALUES (%s, %s, 'active')",
+        (organization_name, slug),
+        commit=True,
+    )
     hashed = generate_password_hash(d['password'])
     uid = query(
-        "INSERT INTO users (username, email, password_hash, role, full_name, customer_type, company_name) VALUES (%s,%s,%s,%s,%s,%s,%s)",
-        (d['username'], d['email'], hashed, requested_role, d.get('full_name', ''), d.get('customer_type'), d.get('company_name')),
+        "INSERT INTO users (organization_id, username, email, password_hash, role, full_name, customer_type, company_name) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+        (organization_id, d['username'], d['email'], hashed, requested_role, d.get('full_name', ''),
+         d.get('customer_type'), d.get('company_name')),
         commit=True
+    )
+    query(
+        "INSERT INTO organization_members (organization_id, user_id, role) VALUES (%s,%s,%s)",
+        (organization_id, uid, requested_role),
+        commit=True,
     )
     return jsonify({'message': 'Account created successfully', 'id': uid}), 201
 
@@ -57,7 +81,7 @@ def login():
 @token_required
 def me(current_user):
     user = query(
-        "SELECT id, username, email, role, full_name, customer_type, company_name FROM users WHERE id=%s",
+        "SELECT id, organization_id, username, email, role, full_name, customer_type, company_name FROM users WHERE id=%s",
         (current_user['id'],), fetchone=True
     )
     return jsonify(user)

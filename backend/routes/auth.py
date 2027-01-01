@@ -44,6 +44,13 @@ def register():
         (organization_name, slug),
         commit=True,
     )
+    query(
+        "INSERT INTO organization_branches "
+        "(organization_id, name, code, branch_type, city, is_primary, is_active) "
+        "VALUES (%s,%s,'MAIN','head_office',%s,1,1)",
+        (organization_id, f"{organization_name} Main Branch", d.get('city')),
+        commit=True,
+    )
     hashed = generate_password_hash(d['password'])
     uid = query(
         "INSERT INTO users (organization_id, username, email, password_hash, role, full_name, customer_type, company_name) "

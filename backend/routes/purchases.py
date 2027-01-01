@@ -51,7 +51,6 @@ def send_status_update_notification(purchase_id, customer_id, product_name, new_
 @purchases_bp.route('/', methods=['GET'])
 @token_required
 @tenant_required
-@tenant_required
 def get_all(current_user):
     """Get all purchase orders"""
     user_role = current_user['role'].lower()

@@ -36,6 +36,7 @@ from routes.ai import ai_bp
 from routes.agents import agents_bp
 from routes.mcp import mcp_bp
 from routes.security import security_bp
+from routes.rfq import rfq_bp
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = get_required_env('FLASK_SECRET_KEY')
@@ -92,6 +93,7 @@ blueprints = [
     (agents_bp,        '/api/agents'),
     (mcp_bp,           '/api/mcp'),
     (security_bp,      '/api/security'),
+    (rfq_bp,           '/api/rfq'),
 ]
 
 for bp, prefix in blueprints:

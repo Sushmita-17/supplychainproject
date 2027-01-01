@@ -288,9 +288,12 @@ function InvoiceModal({ purchase, onClose }) {
 export default function Purchases() {
   const [searchParams] = useSearchParams();
   const [purchases,   setPurchases]   = useState([]);
+  const [rfqs,        setRfqs]        = useState([]);
   const [inventory,   setInventory]   = useState([]);
   const [suppliers,   setSuppliers]   = useState([]);
   const [showModal,   setShowModal]   = useState(false);
+  const [showRfqModal, setShowRfqModal] = useState(false);
+  const [rfqForm,     setRfqForm]     = useState({ title:'', description:'', closing_date:'', item_description:'', quantity:1, unit:'piece', target_price:'' });
   const [payFor,      setPayFor]      = useState(null);
   const [invoiceFor,  setInvoiceFor]  = useState(null);
   const [form,        setForm]        = useState({ product_id:'', supplier_id:'', quantity:1, unit_cost:0, expected_delivery:'' });
@@ -299,14 +302,16 @@ export default function Purchases() {
 
   const load = async () => {
     setLoading(true);
-    const [p, i, s] = await Promise.all([
+    const [p, i, s, r] = await Promise.all([
       API.get('/purchases'),
       API.get('/inventory', { params:{ per_page:500 } }),
-      API.get('/suppliers')
+      API.get('/suppliers'),
+      API.get('/rfq')
     ]);
     setPurchases(p.data.items || []);
     setInventory(i.data.items || []);
     setSuppliers(s.data.items || []);
+    setRfqs(r.data.items || []);
     setLoading(false);
   };
 
@@ -337,13 +342,54 @@ export default function Purchases() {
     catch { toast.error('Error'); }
   };
 
+  const createRfq = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      await API.post('/rfq', {
+        title: rfqForm.title,
+        description: rfqForm.description,
+        closing_date: rfqForm.closing_date || null,
+        items: [{
+          description: rfqForm.item_description,
+          quantity: Number(rfqForm.quantity),
+          unit: rfqForm.unit,
+          target_price: rfqForm.target_price || null,
+        }],
+      });
+      toast.success('RFQ draft created');
+      setShowRfqModal(false);
+      setRfqForm({ title:'', description:'', closing_date:'', item_description:'', quantity:1, unit:'piece', target_price:'' });
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not create RFQ');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const publishRfq = async (rfqId) => {
+    try {
+      await API.post(`/rfq/${rfqId}/publish`);
+      toast.success('RFQ published');
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not publish RFQ');
+    }
+  };
+
   const fmt = n => `$${Number(n||0).toFixed(2)}`;
 
   return (
     <div style={s.page}>
       <div style={s.header}>
         <h1 style={s.h1}>Purchase Orders</h1>
-        <button onClick={() => setShowModal(true)} style={s.btnP}><Plus size={16}/> New Purchase</button>
+        <div style={{ display:'flex', gap:8 }}>
+          <button onClick={() => setShowRfqModal(true)} style={{ ...s.btnP, background:'#f8fafc', color:'#0f5a8a', border:'1px solid #cbd5e1' }}>
+            <Plus size={16}/> New RFQ
+          </button>
+          <button onClick={() => setShowModal(true)} style={s.btnP}><Plus size={16}/> New Purchase</button>
+        </div>
       </div>
 
       <div style={s.statsRow}>
@@ -358,6 +404,35 @@ export default function Purchases() {
             <div style={s.statLabel}>{l}</div>
           </div>
         ))}
+      </div>
+
+      <div style={s.rfqPanel}>
+        <div style={s.rfqHeader}>
+          <div>
+            <h2 style={s.rfqTitle}>Request for Quotation</h2>
+            <div style={s.rfqSubtitle}>Vendor bidding and quotation comparison</div>
+          </div>
+          <strong style={s.rfqCount}>{rfqs.length} RFQs</strong>
+        </div>
+        {rfqs.length === 0 ? (
+          <div style={s.rfqEmpty}>No RFQs created yet.</div>
+        ) : (
+          <div style={s.rfqList}>
+            {rfqs.map((rfq) => (
+              <div key={rfq.id} style={s.rfqRow}>
+                <div>
+                  <strong style={s.rfqNumber}>{rfq.rfq_number}</strong>
+                  <div style={s.rfqName}>{rfq.title}</div>
+                </div>
+                <span style={s.rfqStatus}>{rfq.status}</span>
+                <span style={s.rfqQuotes}>{rfq.quotation_count || 0} quotations</span>
+                {rfq.status === 'draft' && (
+                  <button type="button" onClick={() => publishRfq(rfq.id)} style={s.publishBtn}>Publish</button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div style={s.tableWrap}>
@@ -408,6 +483,54 @@ export default function Purchases() {
           </table>
         )}
       </div>
+
+      {showRfqModal && (
+        <div style={s.overlay} onClick={(event) => event.target === event.currentTarget && setShowRfqModal(false)}>
+          <div style={s.modal}>
+            <div style={s.mh}>
+              <h3 style={s.mt}>Create RFQ Draft</h3>
+              <button type="button" onClick={() => setShowRfqModal(false)} style={s.cb}>✕</button>
+            </div>
+            <form onSubmit={createRfq} style={s.mf}>
+              <div style={s.field}>
+                <label style={s.label}>RFQ Title *</label>
+                <input style={s.input} required value={rfqForm.title} onChange={(event) => setRfqForm({ ...rfqForm, title:event.target.value })} placeholder="Example: Monthly raw material tender" />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Description</label>
+                <input style={s.input} value={rfqForm.description} onChange={(event) => setRfqForm({ ...rfqForm, description:event.target.value })} placeholder="Supplier requirements" />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Closing Date</label>
+                <input style={s.input} type="date" value={rfqForm.closing_date} onChange={(event) => setRfqForm({ ...rfqForm, closing_date:event.target.value })} />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Requested Item *</label>
+                <input style={s.input} required value={rfqForm.item_description} onChange={(event) => setRfqForm({ ...rfqForm, item_description:event.target.value })} placeholder="Product or material" />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Quantity *</label>
+                <input style={s.input} type="number" min="0.01" step="0.01" required value={rfqForm.quantity} onChange={(event) => setRfqForm({ ...rfqForm, quantity:event.target.value })} />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Unit</label>
+                <select style={s.input} value={rfqForm.unit} onChange={(event) => setRfqForm({ ...rfqForm, unit:event.target.value })}>
+                  <option value="piece">Piece</option>
+                  <option value="carton">Carton</option>
+                  <option value="kg">Kilogram</option>
+                  <option value="liter">Liter</option>
+                  <option value="box">Box</option>
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Target Price</label>
+                <input style={s.input} type="number" min="0" step="0.01" value={rfqForm.target_price} onChange={(event) => setRfqForm({ ...rfqForm, target_price:event.target.value })} placeholder="Optional" />
+              </div>
+              <button type="submit" style={s.saveBtn} disabled={saving}>{saving ? 'Creating...' : 'Create RFQ Draft'}</button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* New Purchase Modal */}
       {showModal && (
@@ -591,6 +714,19 @@ const s = {
   statsRow:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:12,marginBottom:20},
   statCard:{background:'#1e293b',borderRadius:10,padding:16,border:'1px solid #334155'},
   statLabel:{fontSize:12,color:'#64748b',marginTop:4},
+  rfqPanel:{background:'#1e293b',border:'1px solid #334155',borderRadius:12,padding:16,marginBottom:20},
+  rfqHeader:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:10},
+  rfqTitle:{fontSize:15,fontWeight:700,color:'#f1f5f9',margin:0},
+  rfqSubtitle:{fontSize:12,color:'#94a3b8',marginTop:3},
+  rfqCount:{fontSize:12,color:'#60a5fa'},
+  rfqEmpty:{padding:'20px 0',textAlign:'center',fontSize:12,color:'#94a3b8'},
+  rfqList:{display:'flex',flexDirection:'column',gap:8},
+  rfqRow:{display:'grid',gridTemplateColumns:'1fr 100px 120px 90px',alignItems:'center',gap:10,padding:'10px 12px',border:'1px solid #334155',borderRadius:8,background:'#0f172a'},
+  rfqNumber:{fontSize:12,color:'#60a5fa'},
+  rfqName:{fontSize:13,color:'#e2e8f0',marginTop:2},
+  rfqStatus:{fontSize:11,textTransform:'capitalize',color:'#fbbf24'},
+  rfqQuotes:{fontSize:12,color:'#94a3b8'},
+  publishBtn:{padding:'6px 10px',border:'none',borderRadius:6,background:'#2563eb',color:'#fff',fontSize:11,fontWeight:600,cursor:'pointer'},
   tableWrap:{background:'#1e293b',borderRadius:12,border:'1px solid #334155',overflow:'auto'},
   loading:{color:'#64748b',textAlign:'center',padding:40},
   table:{width:'100%',borderCollapse:'collapse',minWidth:1000},

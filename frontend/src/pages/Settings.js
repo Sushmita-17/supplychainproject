@@ -1,4 +1,4 @@
-import { Bell, Info, Lock, SlidersHorizontal, User } from 'lucide-react';
+import { Bell, Building2, Info, Lock, Plus, SlidersHorizontal, Trash2, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { BRAND } from '../config/brand';
@@ -7,6 +7,7 @@ import API from '../utils/api';
 
 const TABS = [
   { id: 'profile', label: 'Profile', Icon: User },
+  { id: 'organization', label: 'Organization & Branches', Icon: Building2 },
   { id: 'password', label: 'Security & Password', Icon: Lock },
   { id: 'preferences', label: 'Regional & Preferences', Icon: SlidersHorizontal },
   { id: 'notifications', label: 'Notifications', Icon: Bell },
@@ -19,6 +20,9 @@ export default function Settings() {
   const userEmail = user?.email || '';
   const userRole = (user?.role || 'staff').toLowerCase();
   const initial = userName[0]?.toUpperCase() || 'U';
+  const visibleTabs = userRole === 'admin'
+    ? TABS
+    : TABS.filter((tab) => tab.id !== 'organization');
 
   const [activeTab, setActiveTab] = useState('profile');
   const [loading, setLoading] = useState(false);
@@ -49,6 +53,30 @@ export default function Settings() {
     compact_view: false,
   });
 
+  const [organization, setOrganization] = useState({
+    name: '',
+    pan_number: '',
+    vat_number: '',
+    address: '',
+    city: '',
+    province: '',
+    phone: '',
+    email: '',
+    fiscal_year_start: 'Baishakh',
+    onboarding_completed: false,
+  });
+  const [branches, setBranches] = useState([]);
+  const [branchForm, setBranchForm] = useState({
+    name: '',
+    code: '',
+    branch_type: 'godown',
+    address: '',
+    city: '',
+    province: '',
+    phone: '',
+    is_primary: false,
+  });
+
   useEffect(() => {
     API.get('/settings/')
       .then((r) => {
@@ -56,7 +84,15 @@ export default function Settings() {
         if (r.data.settings) setSettings((s) => ({ ...s, ...r.data.settings }));
       })
       .catch(() => {});
-  }, []);
+    if (userRole === 'admin') {
+      API.get('/settings/organization')
+        .then((r) => setOrganization((current) => ({ ...current, ...(r.data.organization || {}) })))
+        .catch(() => {});
+      API.get('/settings/branches')
+        .then((r) => setBranches(r.data.branches || []))
+        .catch(() => {});
+    }
+  }, [userRole]);
 
   const saveProfile = async (e) => {
     e.preventDefault();
@@ -106,6 +142,59 @@ export default function Settings() {
     }
   };
 
+  const saveOrganization = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    try {
+      await API.put('/settings/organization', {
+        ...organization,
+        onboarding_completed: true,
+      });
+      setOrganization((current) => ({ ...current, onboarding_completed: true }));
+      toast.success('Organization details saved');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not save organization');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const addBranch = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    try {
+      const response = await API.post('/settings/branches', branchForm);
+      toast.success(response.data.message || 'Branch added');
+      setBranchForm({
+        name: '',
+        code: '',
+        branch_type: 'godown',
+        address: '',
+        city: '',
+        province: '',
+        phone: '',
+        is_primary: false,
+      });
+      const refreshed = await API.get('/settings/branches');
+      setBranches(refreshed.data.branches || []);
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not add branch');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const deleteBranch = async (branch) => {
+    if (!window.confirm(`Delete branch ${branch.name}?`)) return;
+    try {
+      await API.delete(`/settings/branches/${branch.id}`);
+      setBranches((current) => current.filter((item) => item.id !== branch.id));
+      toast.success('Branch deleted');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not delete branch');
+    }
+  };
+
   return (
     <div className="scm-page">
       <div className="scm-header">
@@ -124,7 +213,7 @@ export default function Settings() {
             {userEmail && <div style={s.avatarEmail}>{userEmail}</div>}
           </div>
           <div style={{ padding: '6px 0' }}>
-            {TABS.map(({ id, label, Icon }) => {
+            {visibleTabs.map(({ id, label, Icon }) => {
               const active = activeTab === id;
               return (
                 <button
@@ -177,6 +266,114 @@ export default function Settings() {
                 {loading ? 'Saving...' : 'Save Profile'}
               </button>
             </form>
+          )}
+
+          {activeTab === 'organization' && userRole === 'admin' && (
+            <div>
+              <h2 style={s.sectionTitle}>Organization Details</h2>
+              <form onSubmit={saveOrganization}>
+                <div style={s.grid2}>
+                  <div style={s.field}>
+                    <label style={s.label}>Organization Name</label>
+                    <input className="scm-input" value={organization.name || ''} onChange={(event) => setOrganization({ ...organization, name: event.target.value })} required />
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>PAN Number</label>
+                    <input className="scm-input" value={organization.pan_number || ''} onChange={(event) => setOrganization({ ...organization, pan_number: event.target.value })} placeholder="PAN" />
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>VAT Number</label>
+                    <input className="scm-input" value={organization.vat_number || ''} onChange={(event) => setOrganization({ ...organization, vat_number: event.target.value })} placeholder="VAT" />
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>Fiscal Year Start</label>
+                    <select className="scm-input" value={organization.fiscal_year_start || 'Baishakh'} onChange={(event) => setOrganization({ ...organization, fiscal_year_start: event.target.value })}>
+                      <option value="Baishakh">Baishakh</option>
+                      <option value="January">January</option>
+                      <option value="April">April</option>
+                      <option value="July">July</option>
+                    </select>
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>Address</label>
+                    <input className="scm-input" value={organization.address || ''} onChange={(event) => setOrganization({ ...organization, address: event.target.value })} />
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>City</label>
+                    <input className="scm-input" value={organization.city || ''} onChange={(event) => setOrganization({ ...organization, city: event.target.value })} />
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>Province</label>
+                    <input className="scm-input" value={organization.province || ''} onChange={(event) => setOrganization({ ...organization, province: event.target.value })} />
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>Organization Phone</label>
+                    <input className="scm-input" value={organization.phone || ''} onChange={(event) => setOrganization({ ...organization, phone: event.target.value })} />
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>Organization Email</label>
+                    <input className="scm-input" type="email" value={organization.email || ''} onChange={(event) => setOrganization({ ...organization, email: event.target.value })} />
+                  </div>
+                </div>
+                <button type="submit" className="scm-btn-primary" disabled={loading}>
+                  {loading ? 'Saving...' : 'Save Organization'}
+                </button>
+              </form>
+
+              <h2 style={{ ...s.sectionTitle, marginTop: 24 }}>Branches / Godowns</h2>
+              <div style={s.branchGrid}>
+                {branches.map((branch) => (
+                  <div key={branch.id} style={s.branchCard}>
+                    <div>
+                      <strong style={{ fontSize: 13, color: '#10202e' }}>{branch.name}</strong>
+                      <div style={{ fontSize: 11, color: '#667788', marginTop: 3 }}>
+                        {branch.code} · {branch.branch_type} · {branch.city || 'No city'}
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => deleteBranch(branch)} style={s.iconButton} disabled={branch.is_primary} title={branch.is_primary ? 'Primary branch cannot be deleted' : 'Delete branch'}>
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <form onSubmit={addBranch} style={{ marginTop: 14 }}>
+                <div style={s.grid2}>
+                  <div style={s.field}>
+                    <label style={s.label}>Branch Name</label>
+                    <input className="scm-input" value={branchForm.name} onChange={(event) => setBranchForm({ ...branchForm, name: event.target.value })} required />
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>Branch Code</label>
+                    <input className="scm-input" value={branchForm.code} onChange={(event) => setBranchForm({ ...branchForm, code: event.target.value.toUpperCase() })} required />
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>Type</label>
+                    <select className="scm-input" value={branchForm.branch_type} onChange={(event) => setBranchForm({ ...branchForm, branch_type: event.target.value })}>
+                      <option value="godown">Godown</option>
+                      <option value="head_office">Head Office</option>
+                      <option value="branch">Branch</option>
+                      <option value="depot">Depot</option>
+                    </select>
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>City</label>
+                    <input className="scm-input" value={branchForm.city} onChange={(event) => setBranchForm({ ...branchForm, city: event.target.value })} />
+                  </div>
+                  <div style={s.field}>
+                    <label style={s.label}>Province</label>
+                    <input className="scm-input" value={branchForm.province} onChange={(event) => setBranchForm({ ...branchForm, province: event.target.value })} />
+                  </div>
+                  <label style={{ ...s.field, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <input type="checkbox" checked={branchForm.is_primary} onChange={(event) => setBranchForm({ ...branchForm, is_primary: event.target.checked })} />
+                    <span style={s.label}>Set as primary</span>
+                  </label>
+                </div>
+                <button type="submit" className="scm-btn-primary" disabled={loading}>
+                  <Plus size={14} style={{ marginRight: 6 }} /> Add Branch
+                </button>
+              </form>
+            </div>
           )}
 
           {activeTab === 'password' && (
@@ -319,6 +516,9 @@ const s = {
   grid2: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 18 },
   field: { display: 'flex', flexDirection: 'column', gap: 5 },
   label: { fontSize: 12, fontWeight: 600, color: '#2c3d4e' },
+  branchGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginBottom: 12 },
+  branchCard: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '12px 14px', border: '1px solid #e2e8f0', borderRadius: 3, background: '#f8fafb' },
+  iconButton: { width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #d8dee6', borderRadius: 3, background: '#fff', color: '#9b2c2c' },
   toggleRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 14px', background: '#f8fafb', border: '1px solid #e9edf2', borderRadius: 3 },
   toggleBtn: { padding: '5px 12px', borderRadius: 2, border: 'none', fontSize: 11, fontWeight: 700, flexShrink: 0 },
   aboutTable: { border: '1px solid #e9edf2', borderRadius: 3, overflow: 'hidden' },

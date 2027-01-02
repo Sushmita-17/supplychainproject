@@ -298,6 +298,8 @@ export default function Purchases() {
   const [rfqForm,     setRfqForm]     = useState({ title:'', description:'', closing_date:'', item_description:'', quantity:1, unit:'piece', target_price:'' });
   const [payFor,      setPayFor]      = useState(null);
   const [invoiceFor,  setInvoiceFor]  = useState(null);
+  const [returnFor,   setReturnFor]   = useState(null);
+  const [returns,     setReturns]     = useState({});
   const [form,        setForm]        = useState({ product_id:'', supplier_id:'', quantity:1, unit_cost:0, expected_delivery:'' });
   const [loading,     setLoading]     = useState(true);
   const [saving,      setSaving]      = useState(false);
@@ -413,6 +415,51 @@ export default function Purchases() {
     }
   };
 
+  const openReturn = async (purchase) => {
+    setReturnFor(purchase);
+    try {
+      const [receiptRes, returnRes] = await Promise.all([
+        API.get(`/purchases/${purchase.id}/receipts`),
+        API.get(`/purchases/${purchase.id}/returns`),
+      ]);
+      const returnedQuantity = (returnRes.data.items || [])
+        .filter((item) => item.status !== 'cancelled')
+        .reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+      setReturns((current) => ({
+        ...current,
+        [purchase.id]: {
+          received: receiptRes.data.received_quantity || 0,
+          returned: returnedQuantity,
+        },
+      }));
+    } catch {
+      setReturns((current) => ({
+        ...current,
+        [purchase.id]: { received:0, returned:0 },
+      }));
+    }
+  };
+
+  const submitPurchaseReturn = async (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setSaving(true);
+    try {
+      await API.post(`/purchases/${returnFor.id}/returns`, {
+        quantity: Number(formData.get('quantity')),
+        branch_id: formData.get('branch_id') || null,
+        reason: formData.get('reason'),
+      });
+      toast.success('Purchase return created');
+      setReturnFor(null);
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not create purchase return');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const fmt = n => `$${Number(n||0).toFixed(2)}`;
 
   return (
@@ -504,6 +551,7 @@ export default function Purchases() {
                   </td>
                   <td style={s.td}>
                     <button type="button" onClick={() => openReceive(p)} style={s.invBtn}>Receive</button>
+                    <button type="button" onClick={() => openReturn(p)} style={{ ...s.invBtn, marginLeft:6 }}>Return</button>
                     <select value={p.status} onChange={e => updateStatus(p.id, e.target.value)} style={{ ...s.sel, marginLeft:6 }}>
                       {['Pending','Confirmed','Shipped','Delivered','Cancelled'].map(st =>
                         <option key={st}>{st}</option>
@@ -563,6 +611,49 @@ export default function Purchases() {
                 <input style={s.input} type="number" min="0" step="0.01" value={rfqForm.target_price} onChange={(event) => setRfqForm({ ...rfqForm, target_price:event.target.value })} placeholder="Optional" />
               </div>
               <button type="submit" style={s.saveBtn} disabled={saving}>{saving ? 'Creating...' : 'Create RFQ Draft'}</button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {returnFor && (
+        <div style={s.overlay} onClick={(event) => event.target === event.currentTarget && setReturnFor(null)}>
+          <div style={s.modal}>
+            <div style={s.mh}>
+              <h3 style={s.mt}>Return to Supplier — PO #{returnFor.id}</h3>
+              <button type="button" onClick={() => setReturnFor(null)} style={s.cb}>✕</button>
+            </div>
+            <form onSubmit={submitPurchaseReturn} style={s.mf}>
+              <div style={s.totalPreview}>
+                Received: {returns[returnFor.id]?.received || 0} · Already returned: {returns[returnFor.id]?.returned || 0}
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Return Quantity *</label>
+                <input
+                  style={s.input}
+                  name="quantity"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  max={Math.max(
+                    Number(returns[returnFor.id]?.received || 0) -
+                    Number(returns[returnFor.id]?.returned || 0),
+                    0
+                  )}
+                  required
+                />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Branch / Godown ID</label>
+                <input style={s.input} name="branch_id" type="number" min="1" placeholder="Optional" />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Return Reason *</label>
+                <input style={s.input} name="reason" required placeholder="Damage, wrong item, quality issue..." />
+              </div>
+              <button type="submit" style={s.saveBtn} disabled={saving}>
+                {saving ? 'Creating...' : 'Create Purchase Return'}
+              </button>
             </form>
           </div>
         </div>

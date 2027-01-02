@@ -408,6 +408,217 @@ def receive_purchase(current_user, id):
     }), 201
 
 
+def _next_purchase_return_number(org_id):
+    row = query(
+        "SELECT return_number FROM purchase_returns "
+        "WHERE organization_id=%s ORDER BY id DESC LIMIT 1",
+        (org_id,),
+        fetchone=True,
+    )
+    if not row:
+        return 'PR-000001'
+    try:
+        number = int(str(row['return_number']).split('-')[-1]) + 1
+    except (TypeError, ValueError):
+        number = 1
+    return f"PR-{number:06d}"
+
+
+@purchases_bp.route('/<int:id>/returns', methods=['GET'])
+@token_required
+@tenant_required
+def get_purchase_returns(current_user, id):
+    org_id = organization_id(current_user)
+    purchase = query(
+        "SELECT id FROM purchases WHERE id=%s AND organization_id=%s",
+        (id, org_id),
+        fetchone=True,
+    )
+    if not purchase:
+        return jsonify({'error': 'Purchase order not found'}), 404
+    items = query(
+        "SELECT pr.*, s.name AS supplier_name, i.name AS product_name, "
+        "b.name AS branch_name, u.username AS created_by_name "
+        "FROM purchase_returns pr "
+        "LEFT JOIN suppliers s ON s.id=pr.supplier_id "
+        "LEFT JOIN inventory i ON i.id=pr.product_id "
+        "LEFT JOIN organization_branches b ON b.id=pr.branch_id "
+        "LEFT JOIN users u ON u.id=pr.created_by "
+        "WHERE pr.organization_id=%s AND pr.purchase_id=%s "
+        "AND pr.status!='cancelled' ORDER BY pr.created_at DESC",
+        (org_id, id),
+    )
+    return jsonify({'items': items or [], 'total': len(items or [])})
+
+
+@purchases_bp.route('/<int:id>/returns', methods=['POST'])
+@token_required
+@tenant_required
+def create_purchase_return(current_user, id):
+    org_id = organization_id(current_user)
+    role = (current_user.get('role') or '').lower()
+    if role not in ('admin', 'staff'):
+        return jsonify({'error': 'Only admin or staff can create purchase returns'}), 403
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+
+    quantity = float(data.get('quantity') or 0)
+    reason = str(data.get('reason') or '').strip()
+    if quantity <= 0:
+        return jsonify({'error': 'Return quantity must be greater than zero'}), 400
+    if not reason:
+        return jsonify({'error': 'Return reason is required'}), 400
+
+    purchase = query(
+        "SELECT p.*, i.name AS product_name "
+        "FROM purchases p LEFT JOIN inventory i ON i.id=p.product_id "
+        "WHERE p.id=%s AND p.organization_id=%s",
+        (id, org_id),
+        fetchone=True,
+    )
+    if not purchase:
+        return jsonify({'error': 'Purchase order not found'}), 404
+    if not purchase.get('product_id'):
+        return jsonify({'error': 'Purchase order has no product'}), 400
+
+    received = query(
+        "SELECT COALESCE(SUM(received_quantity),0) AS received "
+        "FROM purchase_receipts "
+        "WHERE organization_id=%s AND purchase_id=%s AND status!='cancelled'",
+        (org_id, id),
+        fetchone=True,
+    )
+    already_received = float(received['received'] or 0) if received else 0
+
+    returned = query(
+        "SELECT COALESCE(SUM(quantity),0) AS returned "
+        "FROM purchase_returns "
+        "WHERE organization_id=%s AND purchase_id=%s AND status!='cancelled'",
+        (org_id, id),
+        fetchone=True,
+    )
+    already_returned = float(returned['returned'] or 0) if returned else 0
+    remaining_returnable = already_received - already_returned
+    if quantity > remaining_returnable:
+        return jsonify({
+            'error': f'Return quantity exceeds available quantity ({remaining_returnable:.2f})',
+        }), 400
+
+    unit_cost = float(purchase.get('unit_cost') or 0)
+    return_amount = round(quantity * unit_cost, 2)
+    return_id = query(
+        "INSERT INTO purchase_returns "
+        "(organization_id, purchase_id, product_id, supplier_id, branch_id, "
+        "return_number, quantity, unit_cost, return_amount, reason, status, "
+        "supplier_credit_status, created_by) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'draft','pending',%s)",
+        (
+            org_id,
+            id,
+            purchase['product_id'],
+            purchase.get('supplier_id'),
+            data.get('branch_id'),
+            _next_purchase_return_number(org_id),
+            quantity,
+            unit_cost,
+            return_amount,
+            reason,
+            current_user['id'],
+        ),
+        commit=True,
+    )
+    return jsonify({
+        'message': 'Purchase return created',
+        'id': return_id,
+        'return_amount': return_amount,
+    }), 201
+
+
+@purchases_bp.route('/returns/<int:return_id>/approve', methods=['POST'])
+@token_required
+@tenant_required
+def approve_purchase_return(current_user, return_id):
+    org_id = organization_id(current_user)
+    role = (current_user.get('role') or '').lower()
+    if role not in ('admin', 'staff'):
+        return jsonify({'error': 'Only admin or staff can approve purchase returns'}), 403
+
+    return_row = query(
+        "SELECT * FROM purchase_returns "
+        "WHERE id=%s AND organization_id=%s",
+        (return_id, org_id),
+        fetchone=True,
+    )
+    if not return_row:
+        return jsonify({'error': 'Purchase return not found'}), 404
+    if return_row['status'] != 'draft':
+        return jsonify({'error': 'Purchase return is not in draft status'}), 400
+
+    branch_id = return_row.get('branch_id')
+    quantity = float(return_row['quantity'] or 0)
+    if branch_id:
+        balance = query(
+            "SELECT stock_quantity FROM inventory_branch_stock "
+            "WHERE organization_id=%s AND inventory_id=%s AND branch_id=%s",
+            (org_id, return_row['product_id'], branch_id),
+            fetchone=True,
+        )
+        available = float(balance['stock_quantity'] or 0) if balance else 0
+        if available < quantity:
+            return jsonify({
+                'error': f'Insufficient branch stock to return ({available:.2f} available)',
+            }), 400
+        query(
+            "UPDATE inventory_branch_stock SET stock_quantity=stock_quantity-%s "
+            "WHERE organization_id=%s AND inventory_id=%s AND branch_id=%s",
+            (quantity, org_id, return_row['product_id'], branch_id),
+            commit=True,
+        )
+    else:
+        product = query(
+            "SELECT stock_quantity FROM inventory "
+            "WHERE id=%s AND organization_id=%s",
+            (return_row['product_id'], org_id),
+            fetchone=True,
+        )
+        available = float(product['stock_quantity'] or 0) if product else 0
+        if available < quantity:
+            return jsonify({
+                'error': f'Insufficient stock to return ({available:.2f} available)',
+            }), 400
+        query(
+            "UPDATE inventory SET stock_quantity=stock_quantity-%s "
+            "WHERE id=%s AND organization_id=%s",
+            (quantity, return_row['product_id'], org_id),
+            commit=True,
+        )
+
+    if branch_id:
+        total_stock = query(
+            "SELECT COALESCE(SUM(stock_quantity),0) AS total "
+            "FROM inventory_branch_stock "
+            "WHERE organization_id=%s AND inventory_id=%s",
+            (org_id, return_row['product_id']),
+            fetchone=True,
+        )
+        query(
+            "UPDATE inventory SET stock_quantity=%s "
+            "WHERE id=%s AND organization_id=%s",
+            (float(total_stock['total'] or 0), return_row['product_id'], org_id),
+            commit=True,
+        )
+
+    query(
+        "UPDATE purchase_returns SET status='approved', supplier_credit_status='pending', "
+        "approved_by=%s WHERE id=%s AND organization_id=%s",
+        (current_user['id'], return_id, org_id),
+        commit=True,
+    )
+    return jsonify({'message': 'Purchase return approved and stock reversed'})
+
+
 @purchases_bp.route('/<int:id>', methods=['DELETE'])
 @token_required
 def delete(current_user, id):

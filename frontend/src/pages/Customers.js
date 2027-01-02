@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import API from '../utils/api';
 
-const EMPTY = { name: '', email: '', phone: '', address: '', customer_type: 'retail' };
+const EMPTY = { name: '', email: '', phone: '', address: '', customer_type: 'retail', credit_limit:0, credit_days:0, credit_blocked:false };
 
 export default function Customers() {
   const [customers, setCustomers] = useState([]);
@@ -14,6 +14,7 @@ export default function Customers() {
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [ageing, setAgeing] = useState([]);
 
   const load = () => {
     setLoading(true);
@@ -24,6 +25,11 @@ export default function Customers() {
   };
 
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    API.get('/customers/credit-ageing')
+      .then((r) => setAgeing(r.data.items || []))
+      .catch(() => {});
+  }, [loading]);
 
   const openAdd = () => { setEditing(null); setForm(EMPTY); setShowModal(true); };
   const openEdit = (c) => { setEditing(c); setForm({ ...c }); setShowModal(true); };
@@ -85,6 +91,30 @@ export default function Customers() {
         <div style={s.kpiCard}><span style={s.kpiLbl}>Wholesale / Dealers</span><strong className="tabular" style={{ ...s.kpiVal, color: '#0f5a8a' }}>{wholesaleCount}</strong></div>
         <div style={s.kpiCard}><span style={s.kpiLbl}>Retail / Direct</span><strong className="tabular" style={{ ...s.kpiVal, color: '#0f766e' }}>{retailCount}</strong></div>
       </section>
+
+      {ageing.length > 0 && (
+        <div style={s.ageingPanel}>
+          <strong style={s.ageingTitle}>Credit &amp; Overdue Ageing</strong>
+          <div style={s.ageingList}>
+            {ageing.slice(0, 8).map((row) => (
+              <div key={row.id} style={s.ageingRow}>
+                <div>
+                  <strong style={s.ageingName}>{row.name}</strong>
+                  <div style={s.ageingMeta}>Outstanding Rs. {Number(row.outstanding || 0).toLocaleString()}</div>
+                </div>
+                <div style={s.ageingBuckets}>
+                  <span>31–60: {Number(row.days_31_60 || 0).toLocaleString()}</span>
+                  <span>61–90: {Number(row.days_61_90 || 0).toLocaleString()}</span>
+                  <span>90+: {Number(row.days_over_90 || 0).toLocaleString()}</span>
+                </div>
+                <strong style={{ ...s.ageingBalance, color: row.over_limit ? '#b42318' : '#0f766e' }}>
+                  {row.over_limit ? 'Over limit' : `Available ${Number(row.available_credit || 0).toLocaleString()}`}
+                </strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div style={s.toolbar}>
         <div style={s.searchBox}>
@@ -199,6 +229,18 @@ export default function Customers() {
                   <label style={s.label}>Address / City</label>
                   <input className="scm-input" value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="e.g. Kuleshwor, Kathmandu" />
                 </div>
+                <div style={s.field}>
+                  <label style={s.label}>Credit Limit</label>
+                  <input className="scm-input" type="number" min="0" step="0.01" value={form.credit_limit || 0} onChange={(e) => setForm({ ...form, credit_limit:e.target.value })} />
+                </div>
+                <div style={s.field}>
+                  <label style={s.label}>Credit Days</label>
+                  <input className="scm-input" type="number" min="0" step="1" value={form.credit_days || 0} onChange={(e) => setForm({ ...form, credit_days:e.target.value })} />
+                </div>
+                <label style={{ ...s.field, gridColumn:'1 / -1', flexDirection:'row', alignItems:'center', gap:8 }}>
+                  <input type="checkbox" checked={Boolean(form.credit_blocked)} onChange={(e) => setForm({ ...form, credit_blocked:e.target.checked })} />
+                  <span style={s.label}>Block credit sales</span>
+                </label>
               </div>
               <div style={s.mfoot}>
                 <button type="button" onClick={() => setShowModal(false)} className="scm-btn-secondary">Cancel</button>
@@ -219,6 +261,14 @@ const s = {
   kpiCard: { background: '#ffffff', border: '1px solid #d8dee6', borderRadius: 4, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 4 },
   kpiLbl: { fontSize: 11, fontWeight: 700, color: '#516172', textTransform: 'uppercase', letterSpacing: '0.04em' },
   kpiVal: { fontSize: 22, fontWeight: 700, color: '#10202e' },
+  ageingPanel: { background:'#ffffff', border:'1px solid #d8dee6', borderRadius:4, padding:'12px 14px', marginBottom:12 },
+  ageingTitle: { fontSize:12, color:'#10202e' },
+  ageingList: { display:'flex', flexDirection:'column', gap:6, marginTop:8 },
+  ageingRow: { display:'grid', gridTemplateColumns:'1.2fr 2fr 1fr', alignItems:'center', gap:12, padding:'8px 0', borderTop:'1px solid #edf0f4' },
+  ageingName: { fontSize:12, color:'#10202e' },
+  ageingMeta: { fontSize:11, color:'#667788', marginTop:2 },
+  ageingBuckets: { display:'flex', gap:12, fontSize:11, color:'#516172' },
+  ageingBalance: { fontSize:12, textAlign:'right' },
   toolbar: { display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 },
   searchBox: { flex: '1 1 260px', display: 'flex', alignItems: 'center', gap: 8, padding: '0 11px', background: '#ffffff', border: '1px solid #bfc9d4', borderRadius: 3 },
   searchInput: { flex: 1, border: 'none', outline: 'none', padding: '9px 0', fontSize: 13, color: '#162330', background: 'transparent' },

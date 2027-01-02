@@ -65,15 +65,20 @@ def create(current_user):
         return jsonify({'error': 'Name required'}), 400
 
     uid = query("""
-        INSERT INTO customers (organization_id, name, email, phone, address, customer_type)
-        VALUES (%s, %s, %s, %s, %s, %s)
+        INSERT INTO customers
+        (organization_id, name, email, phone, address, customer_type,
+         credit_limit, credit_days, credit_blocked)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
     """, (
         org_id,
         d['name'],
         d.get('email', ''),
         d.get('phone', ''),
         d.get('address', ''),
-        d.get('customer_type', 'retail')
+        d.get('customer_type', 'retail'),
+        float(d.get('credit_limit') or 0),
+        int(d.get('credit_days') or 0),
+        1 if d.get('credit_blocked') else 0
     ), commit=True)
 
     return jsonify({'message': 'Customer created', 'id': uid}), 201
@@ -97,7 +102,10 @@ def update(current_user, id):
             email         = %s,
             phone         = %s,
             address       = %s,
-            customer_type = %s
+            customer_type = %s,
+            credit_limit  = %s,
+            credit_days   = %s,
+            credit_blocked = %s
         WHERE id = %s AND organization_id = %s
     """, (
         d.get('name',          existing['name']),
@@ -105,6 +113,9 @@ def update(current_user, id):
         d.get('phone',         existing['phone']),
         d.get('address',       existing['address']),
         d.get('customer_type', existing['customer_type']),
+        float(d.get('credit_limit', existing.get('credit_limit') or 0)),
+        int(d.get('credit_days', existing.get('credit_days') or 0)),
+        1 if d.get('credit_blocked', existing.get('credit_blocked')) else 0,
         id, org_id
     ), commit=True)
 
@@ -148,6 +159,43 @@ def summary(current_user):
         (org_id,)
     )
     return jsonify({'items': items or []})
+
+
+@customers_bp.route('/credit-ageing', methods=['GET'])
+@token_required
+@tenant_required
+@admin_or_staff
+def credit_ageing(current_user):
+    org_id = organization_id(current_user)
+    rows = query("""
+        SELECT c.id, c.name, c.credit_limit, c.credit_days, c.credit_blocked,
+               COALESCE(SUM(CASE WHEN s.payment_status!='paid' THEN s.total_amount ELSE 0 END),0) AS outstanding,
+               COALESCE(SUM(CASE WHEN s.payment_status!='paid'
+                                 AND DATEDIFF(CURDATE(), s.sale_date) BETWEEN 0 AND 30
+                                 THEN s.total_amount ELSE 0 END),0) AS current,
+               COALESCE(SUM(CASE WHEN s.payment_status!='paid'
+                                 AND DATEDIFF(CURDATE(), s.sale_date) BETWEEN 31 AND 60
+                                 THEN s.total_amount ELSE 0 END),0) AS days_31_60,
+               COALESCE(SUM(CASE WHEN s.payment_status!='paid'
+                                 AND DATEDIFF(CURDATE(), s.sale_date) BETWEEN 61 AND 90
+                                 THEN s.total_amount ELSE 0 END),0) AS days_61_90,
+               COALESCE(SUM(CASE WHEN s.payment_status!='paid'
+                                 AND DATEDIFF(CURDATE(), s.sale_date) > 90
+                                 THEN s.total_amount ELSE 0 END),0) AS days_over_90
+        FROM customers c
+        LEFT JOIN sales s ON s.customer_id=c.id AND s.organization_id=c.organization_id
+        WHERE c.organization_id=%s
+        GROUP BY c.id, c.name, c.credit_limit, c.credit_days, c.credit_blocked
+        ORDER BY outstanding DESC, c.name
+    """, (org_id,))
+
+    for row in rows or []:
+        outstanding = float(row['outstanding'] or 0)
+        credit_limit = float(row['credit_limit'] or 0)
+        row['available_credit'] = max(credit_limit - outstanding, 0)
+        row['over_limit'] = credit_limit > 0 and outstanding > credit_limit
+
+    return jsonify({'items': rows or [], 'total': len(rows or [])})
 @customers_bp.route('/<int:id>/history', methods=['GET'])
 @token_required
 @tenant_required

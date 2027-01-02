@@ -94,6 +94,35 @@ def create(current_user):
     total_amount = round(unit_price * quantity * (1 - discount / 100), 2)
     profit       = round((unit_price - float(product['cost'])) * quantity * (1 - discount / 100), 2)
 
+    customer_id = d.get('customer_id')
+    if customer_id:
+        customer = query(
+            "SELECT id, credit_limit, credit_blocked FROM customers "
+            "WHERE id=%s AND organization_id=%s",
+            (customer_id, org_id),
+            fetchone=True,
+        )
+        if not customer:
+            return jsonify({'error': 'Customer not found'}), 404
+        if customer.get('credit_blocked'):
+            return jsonify({'error': 'Customer account is blocked from credit sales'}), 403
+
+        outstanding = query(
+            "SELECT COALESCE(SUM(total_amount),0) AS outstanding "
+            "FROM sales "
+            "WHERE organization_id=%s AND customer_id=%s "
+            "AND payment_status!='paid'",
+            (org_id, customer_id),
+            fetchone=True,
+        )
+        outstanding_amount = float(outstanding['outstanding'] or 0)
+        credit_limit = float(customer.get('credit_limit') or 0)
+        if payment_method != 'cash' and credit_limit > 0 and outstanding_amount + total_amount > credit_limit:
+            return jsonify({
+                'error': 'Credit limit exceeded',
+                'available_credit': max(credit_limit - outstanding_amount, 0),
+            }), 400
+
     payment_method = d.get('payment_method', 'cash')
 
     # ── For digital payments (khalti/esewa) must be pending until verified

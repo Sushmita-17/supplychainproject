@@ -8,6 +8,22 @@ from tenant import organization_id, tenant_required
 inventory_bp = Blueprint('inventory', __name__)
 
 
+def _next_transfer_number(org_id):
+    row = query(
+        "SELECT transfer_number FROM stock_transfers "
+        "WHERE organization_id=%s ORDER BY id DESC LIMIT 1",
+        (org_id,),
+        fetchone=True,
+    )
+    if not row:
+        return 'ST-000001'
+    try:
+        number = int(str(row['transfer_number']).split('-')[-1]) + 1
+    except (TypeError, ValueError):
+        number = 1
+    return f"ST-{number:06d}"
+
+
 def send_low_stock_notification(product_id, product_name, current_stock, reorder_point, org_id):
     """Send low stock notification to Admin and Staff"""
     admin_staff_users = query("""
@@ -292,3 +308,175 @@ def check_all_low_stock(current_user):
         count += 1
     
     return jsonify({'message': f'Low stock check completed', 'notifications_sent': count}), 200
+
+
+@inventory_bp.route('/branches', methods=['GET'])
+@token_required
+@tenant_required
+def get_branches(current_user):
+    org_id = organization_id(current_user)
+    branches = query(
+        "SELECT id, name, code, branch_type, city, province, is_primary, is_active "
+        "FROM organization_branches "
+        "WHERE organization_id=%s AND is_active=1 ORDER BY is_primary DESC, name",
+        (org_id,),
+    )
+    return jsonify({'items': branches or [], 'total': len(branches or [])})
+
+
+@inventory_bp.route('/branch-stock', methods=['GET'])
+@token_required
+@tenant_required
+def get_branch_stock(current_user):
+    org_id = organization_id(current_user)
+    inventory_id = request.args.get('inventory_id', type=int)
+    branch_id = request.args.get('branch_id', type=int)
+    sql = """
+        SELECT bs.*, i.name AS product_name, i.sku,
+               b.name AS branch_name, b.code AS branch_code
+        FROM inventory_branch_stock bs
+        JOIN inventory i ON i.id=bs.inventory_id
+        JOIN organization_branches b ON b.id=bs.branch_id
+        WHERE bs.organization_id=%s
+    """
+    params = [org_id]
+    if inventory_id:
+        sql += " AND bs.inventory_id=%s"
+        params.append(inventory_id)
+    if branch_id:
+        sql += " AND bs.branch_id=%s"
+        params.append(branch_id)
+    sql += " ORDER BY b.is_primary DESC, b.name, i.name"
+    items = query(sql, params)
+    return jsonify({'items': items or [], 'total': len(items or [])})
+
+
+@inventory_bp.route('/transfers', methods=['GET'])
+@token_required
+@tenant_required
+def list_transfers(current_user):
+    org_id = organization_id(current_user)
+    status = request.args.get('status')
+    sql = """
+        SELECT t.*, i.name AS product_name, i.sku,
+               fb.name AS from_branch_name, tb.name AS to_branch_name,
+               u.username AS requested_by_name
+        FROM stock_transfers t
+        JOIN inventory i ON i.id=t.inventory_id
+        JOIN organization_branches fb ON fb.id=t.from_branch_id
+        JOIN organization_branches tb ON tb.id=t.to_branch_id
+        LEFT JOIN users u ON u.id=t.requested_by
+        WHERE t.organization_id=%s
+    """
+    params = [org_id]
+    if status:
+        sql += " AND t.status=%s"
+        params.append(status)
+    sql += " ORDER BY t.created_at DESC"
+    items = query(sql, params)
+    return jsonify({'items': items or [], 'total': len(items or [])})
+
+
+@inventory_bp.route('/transfers', methods=['POST'])
+@role_required('admin', 'staff')
+@tenant_required
+def create_transfer(current_user):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+
+    org_id = organization_id(current_user)
+    inventory_id = data.get('inventory_id')
+    from_branch_id = data.get('from_branch_id')
+    to_branch_id = data.get('to_branch_id')
+    quantity = float(data.get('quantity') or 0)
+
+    if not inventory_id or not from_branch_id or not to_branch_id:
+        return jsonify({'error': 'Product and both branches are required'}), 400
+    if from_branch_id == to_branch_id:
+        return jsonify({'error': 'Source and destination branches must differ'}), 400
+    if quantity <= 0:
+        return jsonify({'error': 'Transfer quantity must be greater than zero'}), 400
+
+    product = query(
+        "SELECT id FROM inventory WHERE id=%s AND organization_id=%s",
+        (inventory_id, org_id),
+        fetchone=True,
+    )
+    if not product:
+        return jsonify({'error': 'Product not found'}), 404
+
+    branches = query(
+        "SELECT id FROM organization_branches "
+        "WHERE organization_id=%s AND is_active=1 AND id IN (%s,%s)",
+        (org_id, from_branch_id, to_branch_id),
+    )
+    if len(branches or []) != 2:
+        return jsonify({'error': 'Invalid source or destination branch'}), 400
+
+    source = query(
+        "SELECT stock_quantity FROM inventory_branch_stock "
+        "WHERE organization_id=%s AND inventory_id=%s AND branch_id=%s",
+        (org_id, inventory_id, from_branch_id),
+        fetchone=True,
+    )
+    if not source or float(source['stock_quantity'] or 0) < quantity:
+        available = float(source['stock_quantity'] or 0) if source else 0
+        return jsonify({
+            'error': f'Insufficient stock in source branch ({available:.2f} available)',
+        }), 400
+
+    transfer_id = query(
+        "INSERT INTO stock_transfers "
+        "(organization_id, transfer_number, inventory_id, from_branch_id, "
+        "to_branch_id, quantity, status, notes, requested_by) "
+        "VALUES (%s,%s,%s,%s,%s,%s,'in_transit',%s,%s)",
+        (
+            org_id,
+            _next_transfer_number(org_id),
+            inventory_id,
+            from_branch_id,
+            to_branch_id,
+            quantity,
+            data.get('notes'),
+            current_user['id'],
+        ),
+        commit=True,
+    )
+
+    query(
+        "UPDATE inventory_branch_stock SET stock_quantity=stock_quantity-%s "
+        "WHERE organization_id=%s AND inventory_id=%s AND branch_id=%s",
+        (quantity, org_id, inventory_id, from_branch_id),
+        commit=True,
+    )
+    query(
+        "INSERT INTO inventory_branch_stock "
+        "(organization_id, inventory_id, branch_id, stock_quantity, reorder_point) "
+        "VALUES (%s,%s,%s,%s,0) "
+        "ON DUPLICATE KEY UPDATE stock_quantity=stock_quantity+VALUES(stock_quantity)",
+        (org_id, inventory_id, to_branch_id, quantity),
+        commit=True,
+    )
+    query(
+        "UPDATE stock_transfers SET status='completed', completed_by=%s, completed_at=NOW() "
+        "WHERE id=%s AND organization_id=%s",
+        (current_user['id'], transfer_id, org_id),
+        commit=True,
+    )
+
+    total_stock = query(
+        "SELECT COALESCE(SUM(stock_quantity),0) AS total "
+        "FROM inventory_branch_stock "
+        "WHERE organization_id=%s AND inventory_id=%s",
+        (org_id, inventory_id),
+        fetchone=True,
+    )
+    query(
+        "UPDATE inventory SET stock_quantity=%s "
+        "WHERE id=%s AND organization_id=%s",
+        (float(total_stock['total'] or 0), inventory_id, org_id),
+        commit=True,
+    )
+
+    return jsonify({'message': 'Stock transfer completed', 'id': transfer_id}), 201

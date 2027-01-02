@@ -42,6 +42,17 @@ export default function Inventory() {
   const [location, setLocation] = useState('All');
   const [brand, setBrand] = useState('All');
   const [showModal, setShowModal] = useState(false);
+  const [branches, setBranches] = useState([]);
+  const [branchStock, setBranchStock] = useState([]);
+  const [transfers, setTransfers] = useState([]);
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [transferForm, setTransferForm] = useState({
+    inventory_id:'',
+    from_branch_id:'',
+    to_branch_id:'',
+    quantity:'',
+    notes:'',
+  });
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
@@ -90,6 +101,18 @@ export default function Inventory() {
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
   useEffect(() => { API.get('/inventory/stats').then(r => setStats(r.data)).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!canEdit) return;
+    Promise.all([
+      API.get('/inventory/branches'),
+      API.get('/inventory/branch-stock'),
+      API.get('/inventory/transfers'),
+    ]).then(([branchRes, stockRes, transferRes]) => {
+      setBranches(branchRes.data.items || []);
+      setBranchStock(stockRes.data.items || []);
+      setTransfers(transferRes.data.items || []);
+    }).catch(() => {});
+  }, [canEdit]);
   useEffect(() => { if (urlCategory) setCategory(urlCategory); }, [urlCategory]);
 
   const openAdd = () => { 
@@ -148,6 +171,25 @@ export default function Inventory() {
     } catch { toast.error('Auto reorder failed'); }
   };
 
+  const submitTransfer = async (event) => {
+    event.preventDefault();
+    try {
+      await API.post('/inventory/transfers', transferForm);
+      toast.success('Stock transferred successfully');
+      setShowTransferModal(false);
+      setTransferForm({ inventory_id:'', from_branch_id:'', to_branch_id:'', quantity:'', notes:'' });
+      const [stockRes, transferRes] = await Promise.all([
+        API.get('/inventory/branch-stock'),
+        API.get('/inventory/transfers'),
+      ]);
+      setBranchStock(stockRes.data.items || []);
+      setTransfers(transferRes.data.items || []);
+      fetchItems();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not transfer stock');
+    }
+  };
+
   const stockStatus = item => {
     if (item.stock_quantity === 0) return { label:'Out of Stock', color:'#ef4444' };
     if (item.stock_quantity <= item.reorder_point) return { label:'Low Stock', color:'#f59e0b' };
@@ -177,6 +219,11 @@ export default function Inventory() {
             )}
             {canAdd && (
               <button onClick={openAdd} style={s.btnPrimary}><Plus size={16}/> Add Product</button>
+            )}
+            {canEdit && branches.length >= 2 && (
+              <button onClick={() => setShowTransferModal(true)} style={s.btnPrimary}>
+                Transfer Stock
+              </button>
             )}
           </div>
         )}
@@ -227,6 +274,47 @@ export default function Inventory() {
           </select>
         ))}
       </div>
+
+      {canEdit && (
+        <div style={s.godownPanel}>
+          <div style={s.godownHeader}>
+            <div>
+              <strong style={s.godownTitle}>Godown / Branch Stock</strong>
+              <div style={s.godownSubtitle}>Stock balance by branch</div>
+            </div>
+            <span style={s.godownCount}>{branchStock.length} balances</span>
+          </div>
+          {branchStock.length === 0 ? (
+            <div style={s.godownEmpty}>No branch stock balances yet.</div>
+          ) : (
+            <div style={s.branchStockList}>
+              {branchStock.slice(0, 12).map((row) => (
+                <div key={row.id} style={s.branchStockRow}>
+                  <div>
+                    <strong style={s.branchStockName}>{row.branch_name}</strong>
+                    <div style={s.branchStockProduct}>{row.product_name}</div>
+                  </div>
+                  <strong style={s.branchStockQty}>{Number(row.stock_quantity || 0).toLocaleString()}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+          {transfers.length > 0 && (
+            <div style={s.transferHistory}>
+              <strong style={s.transferHistoryTitle}>Recent Transfers</strong>
+              {transfers.slice(0, 5).map((transfer) => (
+                <div key={transfer.id} style={s.transferRow}>
+                  <span>{transfer.transfer_number}</span>
+                  <span>{transfer.product_name}</span>
+                  <span>{transfer.from_branch_name} → {transfer.to_branch_name}</span>
+                  <strong>{Number(transfer.quantity || 0).toLocaleString()}</strong>
+                  <span style={s.transferStatus}>{transfer.status}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Table */}
       <div style={s.tableWrap}>
@@ -297,6 +385,55 @@ export default function Inventory() {
           <span style={s.pageInfo}>Page {page} of {totalPages} ({total} items)</span>
           <button disabled={page === totalPages} onClick={() => setPage(p => p+1)} style={s.pageBtn}>Next →</button>
         </div>
+      )}
+
+      {/* Add/Edit Modal - Only for Admin/Staff */}
+      {showTransferModal && canEdit && (
+        <Modal title="Transfer Stock Between Godowns" onClose={() => setShowTransferModal(false)}>
+          <form onSubmit={submitTransfer} style={s.modalForm}>
+            <div style={s.formGrid}>
+              <div style={s.field}>
+                <label style={s.label}>Product</label>
+                <select style={s.input} required value={transferForm.inventory_id}
+                  onChange={(event) => setTransferForm({ ...transferForm, inventory_id:event.target.value })}>
+                  <option value="">Select product</option>
+                  {items.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.sku})</option>)}
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Source Branch</label>
+                <select style={s.input} required value={transferForm.from_branch_id}
+                  onChange={(event) => setTransferForm({ ...transferForm, from_branch_id:event.target.value })}>
+                  <option value="">Select source</option>
+                  {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} ({branch.code})</option>)}
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Destination Branch</label>
+                <select style={s.input} required value={transferForm.to_branch_id}
+                  onChange={(event) => setTransferForm({ ...transferForm, to_branch_id:event.target.value })}>
+                  <option value="">Select destination</option>
+                  {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} ({branch.code})</option>)}
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Quantity</label>
+                <input style={s.input} type="number" min="0.01" step="0.01" required
+                  value={transferForm.quantity}
+                  onChange={(event) => setTransferForm({ ...transferForm, quantity:event.target.value })} />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Notes</label>
+                <input style={s.input} value={transferForm.notes}
+                  onChange={(event) => setTransferForm({ ...transferForm, notes:event.target.value })} />
+              </div>
+            </div>
+            <div style={s.modalFooter}>
+              <button type="button" onClick={() => setShowTransferModal(false)} style={s.btnCancel}>Cancel</button>
+              <button type="submit" style={s.btnSave}>Complete Transfer</button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {/* Add/Edit Modal - Only for Admin/Staff */}
@@ -399,6 +536,21 @@ const s = {
   searchInput:{width:'100%',paddingLeft:38,padding:'9px 12px 9px 38px',borderRadius:8,border:'1px solid #334155',background:'#0f172a',color:'#f1f5f9',fontSize:13,outline:'none',boxSizing:'border-box'},
   select:{padding:'9px 12px',borderRadius:8,border:'1px solid #334155',background:'#0f172a',color:'#f1f5f9',fontSize:13,outline:'none'},
   tableWrap:{background:'#1e293b',borderRadius:12,border:'1px solid #334155',overflow:'auto'},
+  godownPanel:{background:'#1e293b',border:'1px solid #334155',borderRadius:12,padding:16,marginBottom:16},
+  godownHeader:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:10},
+  godownTitle:{fontSize:14,color:'#f1f5f9'},
+  godownSubtitle:{fontSize:11,color:'#94a3b8',marginTop:3},
+  godownCount:{fontSize:12,color:'#60a5fa'},
+  godownEmpty:{padding:'16px 0',textAlign:'center',fontSize:12,color:'#94a3b8'},
+  branchStockList:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8},
+  branchStockRow:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'9px 12px',border:'1px solid #334155',borderRadius:8,background:'#0f172a'},
+  branchStockName:{fontSize:12,color:'#60a5fa'},
+  branchStockProduct:{fontSize:11,color:'#94a3b8',marginTop:2},
+  branchStockQty:{fontSize:14,color:'#f1f5f9'},
+  transferHistory:{marginTop:12,borderTop:'1px solid #334155',paddingTop:10},
+  transferHistoryTitle:{display:'block',fontSize:12,color:'#cbd5e1',marginBottom:7},
+  transferRow:{display:'grid',gridTemplateColumns:'90px 1fr 1.4fr 80px 90px',gap:8,alignItems:'center',fontSize:11,color:'#94a3b8',padding:'5px 0'},
+  transferStatus:{textTransform:'capitalize',color:'#fbbf24'},
   loading:{color:'#64748b',textAlign:'center',padding:40},
   table:{width:'100%',borderCollapse:'collapse',minWidth:900},
   th:{padding:'12px 14px',textAlign:'left',fontSize:12,color:'#64748b',fontWeight:600,borderBottom:'1px solid #334155',whiteSpace:'nowrap',background:'#1e293b'},

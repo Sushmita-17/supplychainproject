@@ -112,23 +112,68 @@ def require_api_key(f):
 
 class AuditLogger:
     @staticmethod
-    def log(event_type, user_id=None, details=None, ip_address=None):
+    def log(event_type, user_id=None, organization_id=None, action='unknown',
+            resource_type=None, resource_id=None, details=None, ip_address=None,
+            success=True):
         log_entry = {
             'timestamp': datetime.now().isoformat(),
             'event_type': event_type,
             'user_id': user_id,
+            'organization_id': organization_id,
+            'action': action,
+            'resource_type': resource_type,
+            'resource_id': str(resource_id) if resource_id is not None else None,
             'details': details,
             'ip_address': ip_address or request.remote_addr,
             'user_agent': request.headers.get('User-Agent'),
             'endpoint': request.endpoint,
+            'success': success,
         }
         audit_logs.append(log_entry)
         if len(audit_logs) > 1000:
             audit_logs.pop(0)
+        try:
+            from db import query
+            import json
+            query(
+                "INSERT INTO audit_logs "
+                "(organization_id, user_id, event_type, action, resource_type, "
+                "resource_id, ip_address, user_agent, endpoint, details, success) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    organization_id,
+                    user_id,
+                    event_type,
+                    action,
+                    resource_type,
+                    log_entry['resource_id'],
+                    log_entry['ip_address'],
+                    log_entry['user_agent'],
+                    log_entry['endpoint'],
+                    json.dumps(details, default=str) if details is not None else None,
+                    1 if success else 0,
+                ),
+                commit=True,
+            )
+        except Exception:
+            pass
         return log_entry
 
     @staticmethod
     def get_logs(limit=100):
+        try:
+            from db import query
+            rows = query(
+                "SELECT id, organization_id, user_id, event_type, action, "
+                "resource_type, resource_id, ip_address, user_agent, endpoint, "
+                "details, success, created_at "
+                "FROM audit_logs ORDER BY created_at DESC LIMIT %s",
+                (limit,),
+            )
+            if rows:
+                return rows
+        except Exception:
+            pass
         return audit_logs[-limit:]
 
 
@@ -137,15 +182,34 @@ def audit_log(event_type):
         @wraps(f)
         def decorated_function(*args, **kwargs):
             user_id = None
+            organization_id = None
             if hasattr(g, 'user') and g.user:
                 user_id = g.user.get('id')
-            AuditLogger.log(event_type, user_id=user_id, details={'function': f.__name__}, ip_address=request.remote_addr)
+                organization_id = g.user.get('organization_id')
+            AuditLogger.log(
+                event_type,
+                user_id=user_id,
+                organization_id=organization_id,
+                action=request.method.lower(),
+                resource_type=request.endpoint,
+                resource_id=kwargs.get('id') or kwargs.get('return_id') or kwargs.get('rfq_id'),
+                details={'function': f.__name__, 'path': request.path},
+                ip_address=request.remote_addr,
+            )
             try:
                 return f(*args, **kwargs)
             except Exception as error:
-                AuditLogger.log(f"{event_type}_error", user_id=user_id,
-                                details={'function': f.__name__, 'error': str(error)},
-                                ip_address=request.remote_addr)
+                AuditLogger.log(
+                    f"{event_type}_error",
+                    user_id=user_id,
+                    organization_id=organization_id,
+                    action=request.method.lower(),
+                    resource_type=request.endpoint,
+                    resource_id=kwargs.get('id'),
+                    details={'function': f.__name__, 'error': str(error), 'path': request.path},
+                    ip_address=request.remote_addr,
+                    success=False,
+                )
                 raise
         return decorated_function
     return decorator

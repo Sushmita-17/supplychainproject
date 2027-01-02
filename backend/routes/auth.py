@@ -4,6 +4,7 @@ from flask import Blueprint, request, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
 from db import query
 from auth_helper import create_token, token_required
+from middleware import AuditLogger
 from email_helper import send_reset_link_email, send_otp_email
 import secrets
 import random
@@ -64,6 +65,16 @@ def register():
         (organization_id, uid, requested_role),
         commit=True,
     )
+    AuditLogger.log(
+        'auth.register_success',
+        user_id=uid,
+        organization_id=organization_id,
+        action='create',
+        resource_type='user',
+        resource_id=uid,
+        details={'username': d['username'], 'role': requested_role},
+        ip_address=request.remote_addr,
+    )
     return jsonify({'message': 'Account created successfully', 'id': uid}), 201
 
 
@@ -77,8 +88,24 @@ def login():
     user = query("SELECT * FROM users WHERE (username=%s OR email=%s) AND is_active=1",
                  (d['username'], d['username']), fetchone=True)
     if not user or not check_password_hash(user['password_hash'], d['password']):
+        AuditLogger.log(
+            'auth.login_failed',
+            details={'username': d['username']},
+            ip_address=request.remote_addr,
+            success=False,
+        )
         return jsonify({'error': 'Invalid username or password'}), 401
     token = create_token(user)
+    AuditLogger.log(
+        'auth.login_success',
+        user_id=user['id'],
+        organization_id=user.get('organization_id'),
+        action='login',
+        resource_type='user',
+        resource_id=user['id'],
+        details={'username': user['username'], 'role': user['role']},
+        ip_address=request.remote_addr,
+    )
     user.pop('password_hash', None)
     redirect_map = {'admin': '/admin/dashboard', 'staff': '/staff/dashboard', 'supplier': '/shipments', 'customer': '/purchases'}
     return jsonify({'token': token, 'user': user, 'redirect': redirect_map.get(user['role'], '/')})

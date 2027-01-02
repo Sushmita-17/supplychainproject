@@ -74,7 +74,20 @@ def get_audit_logs(current_user):
         return jsonify({'error': 'Admin access required'}), 403
     
     limit = request.args.get('limit', 100, type=int)
-    logs = AuditLogger.get_logs(limit)
+    limit = min(max(limit, 1), 500)
+    organization_id = current_user.get('organization_id')
+    if organization_id:
+        from db import query
+        logs = query(
+            "SELECT id, organization_id, user_id, event_type, action, "
+            "resource_type, resource_id, ip_address, user_agent, endpoint, "
+            "details, success, created_at "
+            "FROM audit_logs WHERE organization_id=%s "
+            "ORDER BY created_at DESC LIMIT %s",
+            (organization_id, limit),
+        ) or []
+    else:
+        logs = AuditLogger.get_logs(limit)
     
     return jsonify({'logs': logs, 'count': len(logs)})
 
@@ -83,12 +96,23 @@ def get_audit_logs(current_user):
 def get_security_status(current_user):
     """Get security system status"""
     from middleware import rate_limit_store, api_keys, audit_logs, IP_WHITELIST, IP_BLACKLIST
+    try:
+        from db import query
+        persistent_audit_count = query(
+            "SELECT COUNT(*) AS count FROM audit_logs "
+            "WHERE organization_id=%s",
+            (current_user.get('organization_id'),),
+            fetchone=True,
+        )
+        audit_logs_count = persistent_audit_count['count'] if persistent_audit_count else len(audit_logs)
+    except Exception:
+        audit_logs_count = len(audit_logs)
     
     return jsonify({
         'rate_limit_active': True,
         'rate_limit_entries': len(rate_limit_store),
         'api_keys_count': len(api_keys),
-        'audit_logs_count': len(audit_logs),
+        'audit_logs_count': audit_logs_count,
         'ip_whitelist_enabled': len(IP_WHITELIST) > 0,
         'ip_blacklist_enabled': len(IP_BLACKLIST) > 0,
         'secure_headers_enabled': True,

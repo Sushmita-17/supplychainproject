@@ -107,6 +107,8 @@ def get_security_status(current_user):
         audit_logs_count = persistent_audit_count['count'] if persistent_audit_count else len(audit_logs)
     except Exception:
         audit_logs_count = len(audit_logs)
+    from middleware import redis_client
+    redis_enabled = redis_client is not None
     
     return jsonify({
         'rate_limit_active': True,
@@ -116,5 +118,6 @@ def get_security_status(current_user):
         'ip_whitelist_enabled': len(IP_WHITELIST) > 0,
         'ip_blacklist_enabled': len(IP_BLACKLIST) > 0,
         'secure_headers_enabled': True,
+        'redis_rate_limit_enabled': redis_enabled,
         'request_signing_enabled': os.getenv('REQUEST_SIGNING_SECRET') is not None
     })

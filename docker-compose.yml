@@ -1,6 +1,14 @@
-version: '3.8'
-
 services:
+  redis:
+    image: redis:7-alpine
+    container_name: scm_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - scm_network
+
   mysql:
     image: mysql:8.0
     container_name: scm_mysql
@@ -13,7 +21,6 @@ services:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./backend/vendor_schema.sql:/docker-entrypoint-initdb.d/schema.sql
     networks:
       - scm_network
 
@@ -31,8 +38,11 @@ services:
       DB_PASSWORD: scm_password
       DB_NAME: supply_chain_db
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       - mysql
+      - redis
     networks:
       - scm_network
     volumes:
@@ -54,6 +64,7 @@ services:
 
 volumes:
   mysql_data:
+  redis_data:
 
 networks:
   scm_network:

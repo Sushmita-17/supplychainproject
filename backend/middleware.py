@@ -14,6 +14,15 @@ from flask import request, jsonify, g
 rate_limit_store = defaultdict(list)
 api_keys = {}
 audit_logs = []
+redis_client = None
+try:
+    redis_url = os.getenv('REDIS_URL', '')
+    if redis_url:
+        import redis
+        redis_client = redis.Redis.from_url(redis_url, decode_responses=True)
+        redis_client.ping()
+except Exception:
+    redis_client = None
 IP_WHITELIST = [item.strip() for item in os.getenv('IP_WHITELIST', '').split(',') if item.strip()]
 IP_BLACKLIST = [item.strip() for item in os.getenv('IP_BLACKLIST', '').split(',') if item.strip()]
 
@@ -24,6 +33,16 @@ class RateLimiter:
         self.window_seconds = window_seconds
 
     def is_allowed(self, identifier):
+        if redis_client is not None:
+            try:
+                key = f"ratelimit:{identifier}:{self.window_seconds}"
+                pipe = redis_client.pipeline()
+                pipe.incr(key)
+                pipe.expire(key, self.window_seconds)
+                count, _ = pipe.execute()
+                return int(count) <= self.max_requests
+            except Exception:
+                pass
         now = time.time()
         window_start = now - self.window_seconds
         rate_limit_store[identifier] = [
@@ -36,6 +55,13 @@ class RateLimiter:
         return True
 
     def get_remaining(self, identifier):
+        if redis_client is not None:
+            try:
+                key = f"ratelimit:{identifier}:{self.window_seconds}"
+                count = redis_client.get(key)
+                return max(self.max_requests - int(count or 0), 0)
+            except Exception:
+                pass
         now = time.time()
         window_start = now - self.window_seconds
         rate_limit_store[identifier] = [
@@ -52,8 +78,15 @@ def rate_limit(max_requests=100, window_seconds=60):
         @wraps(f)
         def decorated_function(*args, **kwargs):
             identifier = request.remote_addr
+            organization_id = None
             if hasattr(g, 'user') and g.user:
-                identifier = f"user_{g.user.get('id', identifier)}"
+                organization_id = g.user.get('organization_id')
+                identifier = f"user:{g.user.get('id', 'unknown')}"
+            elif hasattr(g, 'api_key_data') and g.api_key_data:
+                identifier = f"api-key:{g.api_key_data.get('user_id', 'unknown')}"
+            else:
+                identifier = f"ip:{request.remote_addr}"
+            identifier = f"{organization_id or 'public'}:{identifier}:{request.method}:{request.endpoint}"
             if not limiter.is_allowed(identifier):
                 return jsonify({'error': 'Rate limit exceeded', 'retry_after': window_seconds}), 429
             response = f(*args, **kwargs)

@@ -1,0 +1,33 @@
+-- Customer order returns and RTO workflow
+
+CREATE TABLE IF NOT EXISTS order_returns (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    organization_id INT NOT NULL,
+    order_id INT NULL,
+    sale_id INT NULL,
+    product_id INT NULL,
+    branch_id INT NULL,
+    return_number VARCHAR(30) NOT NULL,
+    return_type ENUM('return','rto') NOT NULL DEFAULT 'return',
+    quantity DECIMAL(12,2) NOT NULL,
+    refund_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL,
+    status ENUM('requested','approved','received','completed','rejected','cancelled') NOT NULL DEFAULT 'requested',
+    inspection_status ENUM('pending','accepted','damaged','missing') NOT NULL DEFAULT 'pending',
+    restock_quantity DECIMAL(12,2) NOT NULL DEFAULT 0,
+    created_by INT NULL,
+    approved_by INT NULL,
+    received_by INT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_org_order_return_number (organization_id, return_number),
+    INDEX idx_order_returns_org_status (organization_id, status),
+    FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL,
+    FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE SET NULL,
+    FOREIGN KEY (product_id) REFERENCES inventory(id) ON DELETE SET NULL,
+    FOREIGN KEY (branch_id) REFERENCES organization_branches(id) ON DELETE SET NULL,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (received_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

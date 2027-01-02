@@ -338,6 +338,7 @@ export default function Sales() {
   const [showModal,   setShowModal]   = useState(false);
   const [payFor,      setPayFor]      = useState(null);
   const [invoiceFor,  setInvoiceFor]  = useState(null);
+  const [returnFor,   setReturnFor]   = useState(null);
   const [form,        setForm]        = useState({ product_id:'', quantity:1, customer_name:'Walk-in', payment_method:'cash' });
   const [saving,      setSaving]      = useState(false);
   const [search,      setSearch]      = useState('');
@@ -363,6 +364,28 @@ export default function Sales() {
       setShowModal(false); load();
     } catch (err) { toast.error(err.response?.data?.error || 'Error'); }
     finally { setSaving(false); }
+  };
+
+  const submitOrderReturn = async event => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setSaving(true);
+    try {
+      await API.post(`/orders/${returnFor.id}/returns`, {
+        sale_id: returnFor.id,
+        quantity: Number(formData.get('quantity')),
+        branch_id: formData.get('branch_id') || null,
+        return_type: formData.get('return_type'),
+        reason: formData.get('reason'),
+      });
+      toast.success('Return/RTO requested');
+      setReturnFor(null);
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not request return');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const filtered = sales.filter(s =>
@@ -402,7 +425,7 @@ export default function Sales() {
           <table style={s.table}>
             <thead>
               <tr>
-                {['ID','Product','Category','Customer','Qty','Total','Profit','Status','Date','Pay','Invoice'].map(h =>
+                {['ID','Product','Category','Customer','Qty','Total','Profit','Status','Date','Pay','Invoice','Return/RTO'].map(h =>
                   <th key={h} style={s.th}>{h}</th>
                 )}
               </tr>
@@ -435,10 +458,13 @@ export default function Sales() {
                   <td style={s.td}>
                     <button onClick={() => setInvoiceFor(sale)} style={s.invBtn}>Invoice</button>
                   </td>
+                  <td style={s.td}>
+                    <button onClick={() => setReturnFor(sale)} style={s.invBtn}>Return/RTO</button>
+                  </td>
                 </tr>
               ))}
               {filtered.length===0 &&
-                <tr><td colSpan={11} style={{ ...s.td, textAlign:'center', color:'#475569', padding:30 }}>No sales found</td></tr>
+                <tr><td colSpan={12} style={{ ...s.td, textAlign:'center', color:'#475569', padding:30 }}>No sales found</td></tr>
               }
             </tbody>
           </table>
@@ -491,6 +517,40 @@ export default function Sales() {
                   {saving ? 'Processing...' : 'Record Sale'}
                 </button>
               </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Payment Modal */}
+      {returnFor && (
+        <div style={pw.overlay} onClick={(event) => event.target === event.currentTarget && setReturnFor(null)}>
+          <div style={pw.selectModal}>
+            <div style={pw.selectHeader}>
+              <h3 style={pw.selectTitle}>Return / RTO — Sale #{returnFor.id}</h3>
+              <button onClick={() => setReturnFor(null)} style={pw.closeX}>✕</button>
+            </div>
+            <form onSubmit={submitOrderReturn} style={{ padding:20, display:'grid', gap:12 }}>
+              <label style={{ display:'grid', gap:6, color:'#475569', fontSize:12, fontWeight:600 }}>
+                Return type
+                <select name="return_type" style={{ ...s.formInput }}>
+                  <option value="return">Customer return</option>
+                  <option value="rto">RTO — return to origin</option>
+                </select>
+              </label>
+              <label style={{ display:'grid', gap:6, color:'#475569', fontSize:12, fontWeight:600 }}>
+                Quantity
+                <input name="quantity" type="number" min="0.01" step="0.01" max={returnFor.quantity} defaultValue={returnFor.quantity} required style={s.formInput} />
+              </label>
+              <label style={{ display:'grid', gap:6, color:'#475569', fontSize:12, fontWeight:600 }}>
+                Branch / godown ID
+                <input name="branch_id" type="number" min="1" style={s.formInput} />
+              </label>
+              <label style={{ display:'grid', gap:6, color:'#475569', fontSize:12, fontWeight:600 }}>
+                Reason
+                <input name="reason" required style={s.formInput} placeholder="Damage, refused delivery, wrong item..." />
+              </label>
+              <button type="submit" style={s.primaryBtn} disabled={saving}>{saving ? 'Submitting...' : 'Submit Request'}</button>
             </form>
           </div>
         </div>

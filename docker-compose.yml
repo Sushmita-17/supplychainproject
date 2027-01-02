@@ -8,21 +8,33 @@ services:
       - redis_data:/data
     networks:
       - scm_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   mysql:
     image: mysql:8.0
     container_name: scm_mysql
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
       MYSQL_DATABASE: supply_chain_db
       MYSQL_USER: scm_user
-      MYSQL_PASSWORD: scm_password
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-scm_password}
     ports:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     networks:
       - scm_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   backend:
     build:
@@ -35,31 +47,39 @@ services:
       DB_HOST: mysql
       DB_PORT: 3306
       DB_USER: scm_user
-      DB_PASSWORD: scm_password
+      DB_PASSWORD: ${MYSQL_PASSWORD:-scm_password}
       DB_NAME: supply_chain_db
       FLASK_SECRET_KEY: ${FLASK_SECRET_KEY}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       REDIS_URL: redis://redis:6379/0
     depends_on:
-      - mysql
-      - redis
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - scm_network
     volumes:
-      - ./backend:/app
       - backup_data:/backups
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/ready', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
   frontend:
-    image: node:16-alpine
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
     container_name: scm_frontend
     working_dir: /app
     ports:
       - "3000:3000"
-    volumes:
-      - ./frontend:/app
-    command: sh -c "npm install && npm start"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
     networks:
       - scm_network
 

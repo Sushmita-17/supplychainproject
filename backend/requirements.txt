@@ -9,4 +9,5 @@ python-dotenv
 requests
 redis
 sentry-sdk[flask]
+gunicorn
 pytest

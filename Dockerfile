@@ -1,5 +1,5 @@
 # Backend Dockerfile
-FROM python:3.9-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
@@ -22,4 +22,6 @@ COPY backend/ .
 EXPOSE 5000
 
 # Run the application
-CMD ["python", "app.py"]
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+CMD ["python", "-m", "gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--timeout", "120", "app:app"]

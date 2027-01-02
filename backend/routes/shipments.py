@@ -76,9 +76,34 @@ def create(current_user):                           # ← added
 def update(current_user, id):                       # ← added
     d = request.json
     org_id = organization_id(current_user)
+    sla_status = d.get('sla_status')
+    if d.get('status') == 'Delivered':
+        actual_delivery = d.get('actual_delivery')
+        existing = query(
+            "SELECT estimated_delivery, sla_due_at FROM shipments "
+            "WHERE id=%s AND organization_id=%s",
+            (id, org_id),
+            fetchone=True,
+        )
+        deadline = (existing or {}).get('sla_due_at') or (existing or {}).get('estimated_delivery')
+        if actual_delivery and deadline:
+            try:
+                from datetime import datetime
+                actual = datetime.fromisoformat(str(actual_delivery).replace('Z', '+00:00'))
+                due = datetime.fromisoformat(str(deadline).replace('Z', '+00:00')) if not hasattr(deadline, 'timestamp') else deadline
+                sla_status = 'on_time' if actual <= due else 'breached'
+            except (TypeError, ValueError):
+                sla_status = 'on_time'
     query("UPDATE shipments SET status=%s, actual_delivery=%s, notes=%s "
           "WHERE id=%s AND organization_id=%s",
           (d.get('status'), d.get('actual_delivery'), d.get('notes'), id, org_id), commit=True)
+    if sla_status:
+        query(
+            "UPDATE shipments SET sla_status=%s, delay_reason=%s "
+            "WHERE id=%s AND organization_id=%s",
+            (sla_status, d.get('delay_reason'), id, org_id),
+            commit=True,
+        )
     return jsonify({'message': 'Updated'})
 
 @shipments_bp.route('/<int:id>', methods=['DELETE'])
@@ -144,3 +169,153 @@ def live_tracking(current_user):                    # ← added
         })
 
     return jsonify({'shipments': result, 'cities': NEPAL_CITIES})
+
+
+@shipments_bp.route('/couriers', methods=['GET'])
+@token_required
+@tenant_required
+def list_couriers(current_user):
+    org_id = organization_id(current_user)
+    couriers = query(
+        "SELECT * FROM shipment_couriers "
+        "WHERE organization_id=%s AND is_active=1 ORDER BY name",
+        (org_id,),
+    )
+    return jsonify({'items': couriers or [], 'total': len(couriers or [])})
+
+
+@shipments_bp.route('/couriers', methods=['POST'])
+@token_required
+@tenant_required
+def create_courier(current_user):
+    role = (current_user.get('role') or '').lower()
+    if role not in ('admin', 'staff'):
+        return jsonify({'error': 'Only admin or staff can create couriers'}), 403
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+    name = str(data.get('name') or '').strip()
+    code = str(data.get('code') or '').strip().upper()
+    if not name or not code:
+        return jsonify({'error': 'Courier name and code are required'}), 400
+
+    org_id = organization_id(current_user)
+    existing = query(
+        "SELECT id FROM shipment_couriers "
+        "WHERE organization_id=%s AND code=%s",
+        (org_id, code),
+        fetchone=True,
+    )
+    if existing:
+        return jsonify({'error': 'Courier code already exists'}), 409
+
+    courier_id = query(
+        "INSERT INTO shipment_couriers "
+        "(organization_id, name, code, phone, service_level) "
+        "VALUES (%s,%s,%s,%s,%s)",
+        (
+            org_id,
+            name,
+            code,
+            data.get('phone'),
+            data.get('service_level'),
+        ),
+        commit=True,
+    )
+    return jsonify({'message': 'Courier created', 'id': courier_id}), 201
+
+
+@shipments_bp.route('/<int:id>/assign', methods=['POST'])
+@token_required
+@tenant_required
+def assign_courier(current_user, id):
+    role = (current_user.get('role') or '').lower()
+    if role not in ('admin', 'staff'):
+        return jsonify({'error': 'Only admin or staff can assign couriers'}), 403
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+
+    org_id = organization_id(current_user)
+    shipment = query(
+        "SELECT id FROM shipments WHERE id=%s AND organization_id=%s",
+        (id, org_id),
+        fetchone=True,
+    )
+    if not shipment:
+        return jsonify({'error': 'Shipment not found'}), 404
+
+    courier_id = data.get('courier_id')
+    courier = query(
+        "SELECT id, name FROM shipment_couriers "
+        "WHERE id=%s AND organization_id=%s AND is_active=1",
+        (courier_id, org_id),
+        fetchone=True,
+    )
+    if not courier:
+        return jsonify({'error': 'Courier not found'}), 404
+
+    query(
+        "UPDATE shipments SET courier_id=%s, carrier=%s, sla_due_at=%s, "
+        "delay_reason=%s WHERE id=%s AND organization_id=%s",
+        (
+            courier_id,
+            courier['name'],
+            data.get('sla_due_at'),
+            data.get('delay_reason'),
+            id,
+            org_id,
+        ),
+        commit=True,
+    )
+    return jsonify({'message': 'Courier assigned'})
+
+
+@shipments_bp.route('/sla', methods=['GET'])
+@token_required
+@tenant_required
+def shipment_sla(current_user):
+    org_id = organization_id(current_user)
+    rows = query("""
+        SELECT s.id, s.tracking_number, s.status, s.estimated_delivery,
+               s.actual_delivery, s.sla_due_at, s.sla_status, s.delay_reason,
+               c.name AS courier_name
+        FROM shipments s
+        LEFT JOIN shipment_couriers c ON c.id=s.courier_id
+        WHERE s.organization_id=%s
+        ORDER BY s.created_at DESC
+    """, (org_id,))
+
+    summary = {'on_time':0, 'at_risk':0, 'breached':0, 'delivered':0}
+    for shipment in rows or []:
+        status = (shipment.get('status') or '').lower()
+        if status == 'delivered':
+            summary['delivered'] += 1
+            continue
+        sla_due = shipment.get('sla_due_at') or shipment.get('estimated_delivery')
+        if sla_due:
+            try:
+                if hasattr(sla_due, 'timestamp'):
+                    due = sla_due
+                else:
+                    from datetime import datetime
+                    due = datetime.fromisoformat(str(sla_due).replace('Z', '+00:00'))
+                from datetime import datetime
+                now = datetime.now(due.tzinfo) if getattr(due, 'tzinfo', None) else datetime.now()
+                if due < now:
+                    shipment['sla_status'] = 'breached'
+                    summary['breached'] += 1
+                elif (due - now).total_seconds() <= 86400:
+                    shipment['sla_status'] = 'at_risk'
+                    summary['at_risk'] += 1
+                else:
+                    shipment['sla_status'] = 'on_time'
+                    summary['on_time'] += 1
+            except (TypeError, ValueError):
+                summary['on_time'] += 1
+        else:
+            summary['on_time'] += 1
+
+    return jsonify({'items': rows or [], 'summary': summary})

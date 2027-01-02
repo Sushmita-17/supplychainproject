@@ -67,6 +67,8 @@ export default function Shipments() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('list');
   const [liveData, setLiveData] = useState(null);
+  const [couriers, setCouriers] = useState([]);
+  const [sla, setSla] = useState({ items:[], summary:{ on_time:0, at_risk:0, breached:0, delivered:0 } });
 
   const userRole = user?.role?.toLowerCase();
   const isAdmin = userRole === 'admin';
@@ -77,7 +79,11 @@ export default function Shipments() {
 
   useEffect(() => {
     loadShipments();
-  }, []);
+    if (canEdit) {
+      API.get('/shipments/couriers').then(r => setCouriers(r.data.items || [])).catch(() => {});
+      API.get('/shipments/sla').then(r => setSla(r.data)).catch(() => {});
+    }
+  }, [canEdit]);
 
   const loadShipments = async () => {
     setLoading(true);
@@ -132,6 +138,19 @@ export default function Shipments() {
           </div>
         ))}
       </div>
+
+      {canEdit && (
+        <div style={s.slaPanel}>
+          <strong style={s.slaTitle}>Shipment SLA</strong>
+          <div style={s.slaGrid}>
+            <span>On time: <strong>{sla.summary.on_time}</strong></span>
+            <span>At risk: <strong>{sla.summary.at_risk}</strong></span>
+            <span>Breached: <strong>{sla.summary.breached}</strong></span>
+            <span>Delivered: <strong>{sla.summary.delivered}</strong></span>
+            <span>Couriers: <strong>{couriers.length}</strong></span>
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div style={s.tabs}>
@@ -337,6 +356,9 @@ const s = {
   statsRow: { display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:12, marginBottom:20 },
   statCard: { background:'#1e293b', borderRadius:10, padding:14, border:'1px solid #334155' },
   statLabel: { fontSize:11, color:'#64748b', marginTop:3 },
+  slaPanel: { background:'#1e293b', border:'1px solid #334155', borderRadius:10, padding:'12px 14px', marginBottom:16 },
+  slaTitle: { fontSize:12, color:'#f1f5f9' },
+  slaGrid: { display:'flex', gap:18, flexWrap:'wrap', marginTop:8, fontSize:12, color:'#94a3b8' },
   tabs: { display:'flex', gap:6, marginBottom:20, borderBottom:'1px solid #334155' },
   tab: { padding:'10px 18px', borderRadius:'8px 8px 0 0', background:'transparent', color:'#64748b', fontSize:13, cursor:'pointer', border:'none' },
   tabActive: { background:'#1e293b', border:'1px solid #334155', borderBottomColor:'#1e293b', color:'#f1f5f9', fontWeight:600 },

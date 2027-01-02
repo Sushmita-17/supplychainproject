@@ -275,6 +275,139 @@ def update_status(current_user, id):
     return jsonify({'message': f'Status updated to {new_status}'}), 200
 
 
+def _next_receipt_number(org_id):
+    row = query(
+        "SELECT receipt_number FROM purchase_receipts "
+        "WHERE organization_id=%s ORDER BY id DESC LIMIT 1",
+        (org_id,),
+        fetchone=True,
+    )
+    if not row:
+        return 'GRN-000001'
+    try:
+        number = int(str(row['receipt_number']).split('-')[-1]) + 1
+    except (TypeError, ValueError):
+        number = 1
+    return f"GRN-{number:06d}"
+
+
+@purchases_bp.route('/<int:id>/receipts', methods=['GET'])
+@token_required
+@tenant_required
+def get_receipts(current_user, id):
+    org_id = organization_id(current_user)
+    purchase = query(
+        "SELECT id FROM purchases WHERE id=%s AND organization_id=%s",
+        (id, org_id),
+        fetchone=True,
+    )
+    if not purchase:
+        return jsonify({'error': 'Purchase order not found'}), 404
+
+    receipts = query(
+        "SELECT r.*, u.username AS received_by_name, b.name AS branch_name "
+        "FROM purchase_receipts r "
+        "LEFT JOIN users u ON u.id=r.received_by "
+        "LEFT JOIN organization_branches b ON b.id=r.branch_id "
+        "WHERE r.organization_id=%s AND r.purchase_id=%s "
+        "AND r.status!='cancelled' ORDER BY r.received_at DESC",
+        (org_id, id),
+    )
+    received_quantity = sum(
+        float(row.get('received_quantity') or 0)
+        for row in (receipts or [])
+    )
+    return jsonify({
+        'items': receipts or [],
+        'received_quantity': received_quantity,
+    })
+
+
+@purchases_bp.route('/<int:id>/receive', methods=['POST'])
+@token_required
+@tenant_required
+def receive_purchase(current_user, id):
+    org_id = organization_id(current_user)
+    role = (current_user.get('role') or '').lower()
+    if role not in ('admin', 'staff'):
+        return jsonify({'error': 'Only admin or staff can receive goods'}), 403
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+
+    quantity = float(data.get('quantity') or 0)
+    if quantity <= 0:
+        return jsonify({'error': 'Received quantity must be greater than zero'}), 400
+
+    purchase = query(
+        "SELECT p.*, i.name AS product_name "
+        "FROM purchases p LEFT JOIN inventory i ON i.id=p.product_id "
+        "WHERE p.id=%s AND p.organization_id=%s",
+        (id, org_id),
+        fetchone=True,
+    )
+    if not purchase:
+        return jsonify({'error': 'Purchase order not found'}), 404
+    if not purchase.get('product_id'):
+        return jsonify({'error': 'Purchase order has no received product'}), 400
+
+    receipts = query(
+        "SELECT COALESCE(SUM(received_quantity),0) AS received "
+        "FROM purchase_receipts "
+        "WHERE organization_id=%s AND purchase_id=%s AND status!='cancelled'",
+        (org_id, id),
+        fetchone=True,
+    )
+    already_received = float(receipts['received']) if receipts else 0
+    ordered_quantity = float(purchase['quantity'] or 0)
+    remaining = ordered_quantity - already_received
+    if quantity > remaining:
+        return jsonify({
+            'error': f'Received quantity exceeds remaining quantity ({remaining:.2f})',
+        }), 400
+
+    receipt_id = query(
+        "INSERT INTO purchase_receipts "
+        "(organization_id, purchase_id, receipt_number, branch_id, "
+        "received_quantity, received_by, notes, status) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,'received')",
+        (
+            org_id,
+            id,
+            _next_receipt_number(org_id),
+            data.get('branch_id'),
+            quantity,
+            current_user['id'],
+            data.get('notes'),
+        ),
+        commit=True,
+    )
+
+    query(
+        "UPDATE inventory SET stock_quantity=stock_quantity+%s "
+        "WHERE id=%s AND organization_id=%s",
+        (quantity, purchase['product_id'], org_id),
+        commit=True,
+    )
+
+    total_received = already_received + quantity
+    new_status = 'Delivered' if total_received >= ordered_quantity else 'Partially Received'
+    query(
+        "UPDATE purchases SET status=%s WHERE id=%s AND organization_id=%s",
+        (new_status, id, org_id),
+        commit=True,
+    )
+
+    return jsonify({
+        'message': 'Goods received',
+        'receipt_id': receipt_id,
+        'received_quantity': quantity,
+        'remaining_quantity': ordered_quantity - total_received,
+        'purchase_status': new_status,
+    }), 201
+
+
 @purchases_bp.route('/<int:id>', methods=['DELETE'])
 @token_required
 def delete(current_user, id):

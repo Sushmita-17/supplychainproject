@@ -293,6 +293,8 @@ export default function Purchases() {
   const [suppliers,   setSuppliers]   = useState([]);
   const [showModal,   setShowModal]   = useState(false);
   const [showRfqModal, setShowRfqModal] = useState(false);
+  const [receiveFor,  setReceiveFor]  = useState(null);
+  const [receivedData, setReceivedData] = useState({});
   const [rfqForm,     setRfqForm]     = useState({ title:'', description:'', closing_date:'', item_description:'', quantity:1, unit:'piece', target_price:'' });
   const [payFor,      setPayFor]      = useState(null);
   const [invoiceFor,  setInvoiceFor]  = useState(null);
@@ -375,6 +377,39 @@ export default function Purchases() {
       load();
     } catch (err) {
       toast.error(err.response?.data?.error || 'Could not publish RFQ');
+    }
+  };
+
+  const openReceive = async (purchase) => {
+    setReceiveFor(purchase);
+    try {
+      const response = await API.get(`/purchases/${purchase.id}/receipts`);
+      setReceivedData((current) => ({
+        ...current,
+        [purchase.id]: response.data.received_quantity || 0,
+      }));
+    } catch {
+      setReceivedData((current) => ({ ...current, [purchase.id]: 0 }));
+    }
+  };
+
+  const submitReceive = async (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setSaving(true);
+    try {
+      await API.post(`/purchases/${receiveFor.id}/receive`, {
+        quantity: Number(formData.get('quantity')),
+        branch_id: formData.get('branch_id') || null,
+        notes: formData.get('notes') || '',
+      });
+      toast.success('Goods received');
+      setReceiveFor(null);
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not receive goods');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -468,7 +503,8 @@ export default function Purchases() {
                     <button onClick={() => setInvoiceFor(p)} style={s.invBtn}>Invoice</button>
                   </td>
                   <td style={s.td}>
-                    <select value={p.status} onChange={e => updateStatus(p.id, e.target.value)} style={s.sel}>
+                    <button type="button" onClick={() => openReceive(p)} style={s.invBtn}>Receive</button>
+                    <select value={p.status} onChange={e => updateStatus(p.id, e.target.value)} style={{ ...s.sel, marginLeft:6 }}>
                       {['Pending','Confirmed','Shipped','Delivered','Cancelled'].map(st =>
                         <option key={st}>{st}</option>
                       )}
@@ -527,6 +563,45 @@ export default function Purchases() {
                 <input style={s.input} type="number" min="0" step="0.01" value={rfqForm.target_price} onChange={(event) => setRfqForm({ ...rfqForm, target_price:event.target.value })} placeholder="Optional" />
               </div>
               <button type="submit" style={s.saveBtn} disabled={saving}>{saving ? 'Creating...' : 'Create RFQ Draft'}</button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {receiveFor && (
+        <div style={s.overlay} onClick={(event) => event.target === event.currentTarget && setReceiveFor(null)}>
+          <div style={s.modal}>
+            <div style={s.mh}>
+              <h3 style={s.mt}>Receive Goods — PO #{receiveFor.id}</h3>
+              <button type="button" onClick={() => setReceiveFor(null)} style={s.cb}>✕</button>
+            </div>
+            <form onSubmit={submitReceive} style={s.mf}>
+              <div style={s.totalPreview}>
+                Ordered: {receiveFor.quantity} · Already received: {receivedData[receiveFor.id] || 0}
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Received Quantity *</label>
+                <input
+                  style={s.input}
+                  name="quantity"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  max={Math.max(Number(receiveFor.quantity || 0) - Number(receivedData[receiveFor.id] || 0), 0)}
+                  required
+                />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Branch / Godown ID</label>
+                <input style={s.input} name="branch_id" type="number" min="1" placeholder="Optional" />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Receipt Notes</label>
+                <input style={s.input} name="notes" placeholder="Delivery note, challan, or comments" />
+              </div>
+              <button type="submit" style={s.saveBtn} disabled={saving}>
+                {saving ? 'Receiving...' : 'Record Goods Receipt'}
+              </button>
             </form>
           </div>
         </div>

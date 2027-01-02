@@ -24,6 +24,22 @@ def _next_transfer_number(org_id):
     return f"ST-{number:06d}"
 
 
+def _next_adjustment_number(org_id):
+    row = query(
+        "SELECT adjustment_number FROM stock_adjustments "
+        "WHERE organization_id=%s ORDER BY id DESC LIMIT 1",
+        (org_id,),
+        fetchone=True,
+    )
+    if not row:
+        return 'ADJ-000001'
+    try:
+        number = int(str(row['adjustment_number']).split('-')[-1]) + 1
+    except (TypeError, ValueError):
+        number = 1
+    return f"ADJ-{number:06d}"
+
+
 def send_low_stock_notification(product_id, product_name, current_stock, reorder_point, org_id):
     """Send low stock notification to Admin and Staff"""
     admin_staff_users = query("""
@@ -480,3 +496,155 @@ def create_transfer(current_user):
     )
 
     return jsonify({'message': 'Stock transfer completed', 'id': transfer_id}), 201
+
+
+@inventory_bp.route('/adjustments', methods=['GET'])
+@token_required
+@tenant_required
+def list_adjustments(current_user):
+    org_id = organization_id(current_user)
+    inventory_id = request.args.get('inventory_id', type=int)
+    sql = """
+        SELECT sa.*, i.name AS product_name, i.sku,
+               b.name AS branch_name, u.username AS adjusted_by_name
+        FROM stock_adjustments sa
+        JOIN inventory i ON i.id=sa.inventory_id
+        LEFT JOIN organization_branches b ON b.id=sa.branch_id
+        LEFT JOIN users u ON u.id=sa.adjusted_by
+        WHERE sa.organization_id=%s
+    """
+    params = [org_id]
+    if inventory_id:
+        sql += " AND sa.inventory_id=%s"
+        params.append(inventory_id)
+    sql += " ORDER BY sa.created_at DESC LIMIT 100"
+    items = query(sql, params)
+    return jsonify({'items': items or [], 'total': len(items or [])})
+
+
+@inventory_bp.route('/adjustments', methods=['POST'])
+@role_required('admin', 'staff')
+@tenant_required
+def create_adjustment(current_user):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+
+    org_id = organization_id(current_user)
+    inventory_id = data.get('inventory_id')
+    branch_id = data.get('branch_id')
+    adjustment_type = str(data.get('adjustment_type') or 'count_correction').strip().lower()
+    quantity_change = float(data.get('quantity_change') or 0)
+    reason = str(data.get('reason') or '').strip()
+
+    allowed_types = {
+        'count_correction',
+        'damage',
+        'loss',
+        'found',
+        'expired',
+        'opening_balance',
+    }
+    if adjustment_type not in allowed_types:
+        return jsonify({'error': 'Invalid adjustment type'}), 400
+    if not inventory_id:
+        return jsonify({'error': 'Product is required'}), 400
+    if quantity_change == 0:
+        return jsonify({'error': 'Quantity change cannot be zero'}), 400
+    if not reason:
+        return jsonify({'error': 'Adjustment reason is required'}), 400
+
+    product = query(
+        "SELECT id, stock_quantity FROM inventory "
+        "WHERE id=%s AND organization_id=%s",
+        (inventory_id, org_id),
+        fetchone=True,
+    )
+    if not product:
+        return jsonify({'error': 'Product not found'}), 404
+
+    if branch_id:
+        branch = query(
+            "SELECT id FROM organization_branches "
+            "WHERE id=%s AND organization_id=%s AND is_active=1",
+            (branch_id, org_id),
+            fetchone=True,
+        )
+        if not branch:
+            return jsonify({'error': 'Invalid branch'}), 400
+
+        balance = query(
+            "SELECT stock_quantity FROM inventory_branch_stock "
+            "WHERE organization_id=%s AND inventory_id=%s AND branch_id=%s",
+            (org_id, inventory_id, branch_id),
+            fetchone=True,
+        )
+        previous_quantity = float(balance['stock_quantity'] or 0) if balance else 0
+        resulting_quantity = previous_quantity + quantity_change
+        if resulting_quantity < 0:
+            return jsonify({'error': 'Adjustment would create negative branch stock'}), 400
+
+        query(
+            "INSERT INTO inventory_branch_stock "
+            "(organization_id, inventory_id, branch_id, stock_quantity, reorder_point) "
+            "VALUES (%s,%s,%s,%s,0) "
+            "ON DUPLICATE KEY UPDATE stock_quantity=%s",
+            (org_id, inventory_id, branch_id, resulting_quantity, resulting_quantity),
+            commit=True,
+        )
+    else:
+        previous_quantity = float(product['stock_quantity'] or 0)
+        resulting_quantity = previous_quantity + quantity_change
+        if resulting_quantity < 0:
+            return jsonify({'error': 'Adjustment would create negative stock'}), 400
+
+    adjustment_id = query(
+        "INSERT INTO stock_adjustments "
+        "(organization_id, adjustment_number, inventory_id, branch_id, "
+        "adjustment_type, quantity_change, previous_quantity, resulting_quantity, "
+        "reason, reference, adjusted_by) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (
+            org_id,
+            _next_adjustment_number(org_id),
+            inventory_id,
+            branch_id,
+            adjustment_type,
+            quantity_change,
+            previous_quantity,
+            resulting_quantity,
+            reason,
+            data.get('reference'),
+            current_user['id'],
+        ),
+        commit=True,
+    )
+
+    if branch_id:
+        total_stock = query(
+            "SELECT COALESCE(SUM(stock_quantity),0) AS total "
+            "FROM inventory_branch_stock "
+            "WHERE organization_id=%s AND inventory_id=%s",
+            (org_id, inventory_id),
+            fetchone=True,
+        )
+        query(
+            "UPDATE inventory SET stock_quantity=%s "
+            "WHERE id=%s AND organization_id=%s",
+            (float(total_stock['total'] or 0), inventory_id, org_id),
+            commit=True,
+        )
+    else:
+        query(
+            "UPDATE inventory SET stock_quantity=%s "
+            "WHERE id=%s AND organization_id=%s",
+            (resulting_quantity, inventory_id, org_id),
+            commit=True,
+        )
+
+    return jsonify({
+        'message': 'Stock adjustment recorded',
+        'id': adjustment_id,
+        'previous_quantity': previous_quantity,
+        'resulting_quantity': resulting_quantity,
+    }), 201

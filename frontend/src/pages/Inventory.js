@@ -45,13 +45,23 @@ export default function Inventory() {
   const [branches, setBranches] = useState([]);
   const [branchStock, setBranchStock] = useState([]);
   const [transfers, setTransfers] = useState([]);
+  const [adjustments, setAdjustments] = useState([]);
   const [showTransferModal, setShowTransferModal] = useState(false);
+  const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
   const [transferForm, setTransferForm] = useState({
     inventory_id:'',
     from_branch_id:'',
     to_branch_id:'',
     quantity:'',
     notes:'',
+  });
+  const [adjustmentForm, setAdjustmentForm] = useState({
+    inventory_id:'',
+    branch_id:'',
+    adjustment_type:'count_correction',
+    quantity_change:'',
+    reason:'',
+    reference:'',
   });
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY);
@@ -107,10 +117,12 @@ export default function Inventory() {
       API.get('/inventory/branches'),
       API.get('/inventory/branch-stock'),
       API.get('/inventory/transfers'),
-    ]).then(([branchRes, stockRes, transferRes]) => {
+      API.get('/inventory/adjustments'),
+    ]).then(([branchRes, stockRes, transferRes, adjustmentRes]) => {
       setBranches(branchRes.data.items || []);
       setBranchStock(stockRes.data.items || []);
       setTransfers(transferRes.data.items || []);
+      setAdjustments(adjustmentRes.data.items || []);
     }).catch(() => {});
   }, [canEdit]);
   useEffect(() => { if (urlCategory) setCategory(urlCategory); }, [urlCategory]);
@@ -190,6 +202,32 @@ export default function Inventory() {
     }
   };
 
+  const submitAdjustment = async (event) => {
+    event.preventDefault();
+    try {
+      await API.post('/inventory/adjustments', adjustmentForm);
+      toast.success('Stock adjustment recorded');
+      setShowAdjustmentModal(false);
+      setAdjustmentForm({
+        inventory_id:'',
+        branch_id:'',
+        adjustment_type:'count_correction',
+        quantity_change:'',
+        reason:'',
+        reference:'',
+      });
+      const [stockRes, adjustmentRes] = await Promise.all([
+        API.get('/inventory/branch-stock'),
+        API.get('/inventory/adjustments'),
+      ]);
+      setBranchStock(stockRes.data.items || []);
+      setAdjustments(adjustmentRes.data.items || []);
+      fetchItems();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not adjust stock');
+    }
+  };
+
   const stockStatus = item => {
     if (item.stock_quantity === 0) return { label:'Out of Stock', color:'#ef4444' };
     if (item.stock_quantity <= item.reorder_point) return { label:'Low Stock', color:'#f59e0b' };
@@ -223,6 +261,11 @@ export default function Inventory() {
             {canEdit && branches.length >= 2 && (
               <button onClick={() => setShowTransferModal(true)} style={s.btnPrimary}>
                 Transfer Stock
+              </button>
+            )}
+            {canEdit && (
+              <button onClick={() => setShowAdjustmentModal(true)} style={s.btnPrimary}>
+                Adjust Stock
               </button>
             )}
           </div>
@@ -313,6 +356,20 @@ export default function Inventory() {
               ))}
             </div>
           )}
+          {adjustments.length > 0 && (
+            <div style={s.transferHistory}>
+              <strong style={s.transferHistoryTitle}>Recent Stock Adjustments</strong>
+              {adjustments.slice(0, 5).map((adjustment) => (
+                <div key={adjustment.id} style={s.transferRow}>
+                  <span>{adjustment.adjustment_number}</span>
+                  <span>{adjustment.product_name}</span>
+                  <span>{adjustment.branch_name || 'Global'}</span>
+                  <strong>{Number(adjustment.quantity_change || 0) >= 0 ? '+' : ''}{Number(adjustment.quantity_change || 0).toLocaleString()}</strong>
+                  <span style={s.transferStatus}>{adjustment.adjustment_type}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -388,6 +445,64 @@ export default function Inventory() {
       )}
 
       {/* Add/Edit Modal - Only for Admin/Staff */}
+      {showAdjustmentModal && canEdit && (
+        <Modal title="Adjust Stock" onClose={() => setShowAdjustmentModal(false)}>
+          <form onSubmit={submitAdjustment} style={s.modalForm}>
+            <div style={s.formGrid}>
+              <div style={s.field}>
+                <label style={s.label}>Product</label>
+                <select style={s.input} required value={adjustmentForm.inventory_id}
+                  onChange={(event) => setAdjustmentForm({ ...adjustmentForm, inventory_id:event.target.value })}>
+                  <option value="">Select product</option>
+                  {items.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.sku})</option>)}
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Branch / Godown</label>
+                <select style={s.input} value={adjustmentForm.branch_id}
+                  onChange={(event) => setAdjustmentForm({ ...adjustmentForm, branch_id:event.target.value })}>
+                  <option value="">All / Global stock</option>
+                  {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Adjustment Type</label>
+                <select style={s.input} value={adjustmentForm.adjustment_type}
+                  onChange={(event) => setAdjustmentForm({ ...adjustmentForm, adjustment_type:event.target.value })}>
+                  <option value="count_correction">Count correction</option>
+                  <option value="damage">Damage</option>
+                  <option value="loss">Loss</option>
+                  <option value="found">Found / recovered</option>
+                  <option value="expired">Expired</option>
+                  <option value="opening_balance">Opening balance</option>
+                </select>
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Quantity Change</label>
+                <input style={s.input} type="number" step="0.01" required
+                  value={adjustmentForm.quantity_change}
+                  onChange={(event) => setAdjustmentForm({ ...adjustmentForm, quantity_change:event.target.value })}
+                  placeholder="Use negative for removal" />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Reason *</label>
+                <input style={s.input} required value={adjustmentForm.reason}
+                  onChange={(event) => setAdjustmentForm({ ...adjustmentForm, reason:event.target.value })} />
+              </div>
+              <div style={s.field}>
+                <label style={s.label}>Reference</label>
+                <input style={s.input} value={adjustmentForm.reference}
+                  onChange={(event) => setAdjustmentForm({ ...adjustmentForm, reference:event.target.value })} />
+              </div>
+            </div>
+            <div style={s.modalFooter}>
+              <button type="button" onClick={() => setShowAdjustmentModal(false)} style={s.cancelBtn}>Cancel</button>
+              <button type="submit" style={s.saveBtn}>Record Adjustment</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {showTransferModal && canEdit && (
         <Modal title="Transfer Stock Between Godowns" onClose={() => setShowTransferModal(false)}>
           <form onSubmit={submitTransfer} style={s.modalForm}>

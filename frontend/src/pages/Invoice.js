@@ -16,6 +16,9 @@ export default function Invoices() {
 	const [statusFilter, setStatusFilter] = useState('all');
 	const [showCreate, setShowCreate] = useState(false);
 	const [saving, setSaving] = useState(false);
+	const [supplierInvoices, setSupplierInvoices] = useState([]);
+	const [purchases, setPurchases] = useState([]);
+	const [showSupplierCreate, setShowSupplierCreate] = useState(false);
 
 	useEffect(() => {
 		let active = true;
@@ -32,6 +35,16 @@ export default function Invoices() {
 				if (active) setLoading(false);
 			});
 		return () => { active = false; };
+	}, [reloadKey]);
+
+	useEffect(() => {
+		Promise.all([
+			API.get('/invoices/supplier'),
+			API.get('/purchases'),
+		]).then(([supplierRes, purchaseRes]) => {
+			setSupplierInvoices(supplierRes.data.items || []);
+			setPurchases(purchaseRes.data.items || []);
+		}).catch(() => {});
 	}, [reloadKey]);
 
 	const createInvoice = async event => {
@@ -65,6 +78,43 @@ export default function Invoices() {
 		}
 	};
 
+	const createSupplierInvoice = async event => {
+		event.preventDefault();
+		const formData = new FormData(event.currentTarget);
+		setSaving(true);
+		setError('');
+		try {
+			await API.post('/invoices/supplier', {
+				purchase_id: Number(formData.get('purchase_id')),
+				invoice_number: formData.get('invoice_number'),
+				invoice_date: formData.get('invoice_date') || null,
+				due_date: formData.get('due_date') || null,
+				subtotal: Number(formData.get('subtotal')),
+				tax_amount: Number(formData.get('tax_amount') || 0),
+				amount_tolerance: Number(formData.get('amount_tolerance') || 1),
+				quantity_tolerance: Number(formData.get('quantity_tolerance') || 0),
+				exception_notes: formData.get('exception_notes') || '',
+			});
+			setShowSupplierCreate(false);
+			setReloadKey(value => value + 1);
+		} catch (requestError) {
+			setError(requestError.response?.data?.error || 'Could not create supplier invoice.');
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	const approveSupplierInvoice = async invoice => {
+		try {
+			await API.post(`/invoices/supplier/${invoice.id}/approve`);
+			setSupplierInvoices(items => items.map(item =>
+				item.id === invoice.id ? { ...item, match_status:'approved' } : item
+			));
+		} catch (requestError) {
+			setError(requestError.response?.data?.error || 'Could not approve supplier invoice.');
+		}
+	};
+
 	const filteredInvoices = invoices.filter(invoice => {
 		const matchesText = `${invoice.invoice_number || ''} ${invoice.customer_name || ''}`.toLowerCase().includes(query.toLowerCase());
 		return matchesText && (statusFilter === 'all' || invoice.status === statusFilter);
@@ -80,6 +130,9 @@ export default function Invoices() {
 				<div style={s.actions}>
 					<button type="button" style={s.secondaryButton} onClick={() => setReloadKey(value => value + 1)} disabled={loading}>
 						<RefreshCw size={16} /> Refresh
+					</button>
+					<button type="button" style={s.secondaryButton} onClick={() => setShowSupplierCreate(true)}>
+						3-Way Match
 					</button>
 					<button type="button" style={s.primaryButton} onClick={() => setShowCreate(true)}>
 						<FilePlus2 size={16} /> New Invoice
@@ -130,6 +183,77 @@ export default function Invoices() {
 					</div>
 				)}
 			</section>
+
+			<section style={{ ...s.tablePanel, marginTop:18 }}>
+				<div style={{ padding:'14px 16px', borderBottom:'1px solid #e2e8f0' }}>
+					<h2 style={{ margin:0, fontSize:15, color:'#10202e' }}>Supplier Invoice 3-Way Match</h2>
+				</div>
+				<div style={s.tableScroll}>
+					<table style={s.table}>
+						<thead>
+							<tr>{['Invoice','PO','Supplier','PO Total','Invoice Total','Variance','Status','Action'].map(label => <th key={label} style={s.th}>{label}</th>)}</tr>
+						</thead>
+						<tbody>
+							{supplierInvoices.map(invoice => (
+								<tr key={invoice.id}>
+									<td style={s.td}><strong>{invoice.invoice_number}</strong></td>
+									<td style={s.td}>#{invoice.purchase_id}</td>
+									<td style={s.td}>{invoice.supplier_name || '—'}</td>
+									<td style={s.td}>{currency(invoice.po_total)}</td>
+									<td style={s.td}>{currency(invoice.total_amount)}</td>
+									<td style={s.td}>{currency(invoice.amount_variance)}</td>
+									<td style={s.td}><strong>{invoice.match_status}</strong></td>
+									<td style={s.td}>
+										{invoice.match_status !== 'approved' && invoice.match_status !== 'rejected' && (
+											<button type="button" style={s.secondaryButton} onClick={() => approveSupplierInvoice(invoice)}>Approve</button>
+										)}
+									</td>
+								</tr>
+							))}
+							{!supplierInvoices.length && (
+								<tr><td colSpan={8} style={s.empty}>No supplier invoices added.</td></tr>
+							)}
+						</tbody>
+					</table>
+				</div>
+			</section>
+
+			{showSupplierCreate && (
+				<div style={s.overlay}>
+					<section role="dialog" aria-modal="true" aria-labelledby="supplier-match-title" style={s.dialog}>
+						<h2 id="supplier-match-title" style={s.dialogTitle}>Add Supplier Invoice</h2>
+						<form onSubmit={createSupplierInvoice} style={s.form}>
+							<label style={s.fieldLabel}>
+								Purchase order
+								<select name="purchase_id" required style={s.input}>
+									<option value="">Select purchase order</option>
+									{purchases.map(purchase => (
+										<option key={purchase.id} value={purchase.id}>PO #{purchase.id} - {purchase.product_name}</option>
+									))}
+								</select>
+							</label>
+							<label style={s.fieldLabel}>Supplier invoice number<input name="invoice_number" required style={s.input} /></label>
+							<div style={s.formRow}>
+								<label style={s.fieldLabel}>Invoice date<input name="invoice_date" type="date" style={s.input} /></label>
+								<label style={s.fieldLabel}>Due date<input name="due_date" type="date" style={s.input} /></label>
+							</div>
+							<div style={s.formRow}>
+								<label style={s.fieldLabel}>Subtotal<input name="subtotal" type="number" min="0" step="0.01" required style={s.input} /></label>
+								<label style={s.fieldLabel}>Tax amount<input name="tax_amount" type="number" min="0" step="0.01" defaultValue="0" style={s.input} /></label>
+							</div>
+							<div style={s.formRow}>
+								<label style={s.fieldLabel}>Amount tolerance<input name="amount_tolerance" type="number" min="0" step="0.01" defaultValue="1" style={s.input} /></label>
+								<label style={s.fieldLabel}>Quantity tolerance<input name="quantity_tolerance" type="number" min="0" step="0.01" defaultValue="0" style={s.input} /></label>
+							</div>
+							<label style={s.fieldLabel}>Exception notes<textarea name="exception_notes" rows="3" style={s.input} /></label>
+							<div style={s.dialogActions}>
+								<button type="button" style={s.secondaryButton} onClick={() => setShowSupplierCreate(false)}>Cancel</button>
+								<button type="submit" style={s.primaryButton} disabled={saving}>{saving ? 'Saving...' : 'Run 3-Way Match'}</button>
+							</div>
+						</form>
+					</section>
+				</div>
+			)}
 
 			{showCreate && (
 				<div style={s.overlay}>

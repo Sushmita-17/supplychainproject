@@ -1,0 +1,1 @@
+-- Action inbox is a computed view; no persistent exception table is required.

@@ -28,6 +28,7 @@ export default function AdminDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [actions, setActions] = useState([]);
 
   const loadData = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -35,11 +36,12 @@ export default function AdminDashboard() {
     setError('');
 
     try {
-      const [dashRes, vendorsRes, approvalsRes, poRes] = await Promise.allSettled([
+      const [dashRes, vendorsRes, approvalsRes, poRes, actionRes] = await Promise.allSettled([
         API.get('/dashboard/admin'),
         API.get('/vendors/'),
         API.get('/vendors/approvals/pending'),
         API.get('/purchases?status=Pending'),
+        API.get('/dashboard/action-inbox'),
       ]);
 
       if (dashRes.status === 'fulfilled') {
@@ -64,6 +66,7 @@ export default function AdminDashboard() {
       setVendors(vendorsRes.status === 'fulfilled' ? (vendorsRes.value.data.items || []) : []);
       setPendingApprovals(approvalsRes.status === 'fulfilled' ? (approvalsRes.value.data.items || []) : []);
       setPendingPOs(poRes.status === 'fulfilled' ? (poRes.value.data.items || []) : []);
+      setActions(actionRes.status === 'fulfilled' ? (actionRes.value.data.items || []) : []);
       setLastUpdated(new Date());
     } finally {
       setLoading(false);
@@ -125,6 +128,33 @@ export default function AdminDashboard() {
           <AlertTriangle size={14} />
           <span>{error}</span>
         </div>
+      )}
+
+      {actions.length > 0 && (
+        <section style={s.actionInbox}>
+          <div style={s.actionInboxHeader}>
+            <strong style={s.actionInboxTitle}>Action Inbox</strong>
+            <span style={s.actionInboxCount}>{actions.length} exceptions</span>
+          </div>
+          <div style={s.actionInboxGrid}>
+            {actions.slice(0, 8).map((action) => (
+              <Link key={`${action.type}-${action.reference_id}`} to={action.link} style={s.actionCard}>
+                <span style={{
+                  ...s.actionPriority,
+                  background: action.priority === 'critical' ? '#b42318'
+                    : action.priority === 'high' ? '#b45309'
+                    : action.priority === 'medium' ? '#0f5a8a'
+                    : '#516172',
+                }}>
+                  {action.priority}
+                </span>
+                <strong style={s.actionCardTitle}>{action.title}</strong>
+                <span style={s.actionCardDetail}>{action.detail}</span>
+                <span style={s.actionCardLink}>Open <ArrowRight size={12} /></span>
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Decision Action Strip */}
@@ -404,6 +434,16 @@ const s = {
   actionTag: { fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#9c4a00', background: '#fde6c4', padding: '3px 7px', borderRadius: 2 },
   actionItems: { display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' },
   actionLink: { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#7c3a00' },
+  actionInbox: { background:'#ffffff', border:'1px solid #d8dee6', borderRadius:4, padding:14, marginBottom:14 },
+  actionInboxHeader: { display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:10 },
+  actionInboxTitle: { fontSize:13, color:'#10202e' },
+  actionInboxCount: { fontSize:11, color:'#667788' },
+  actionInboxGrid: { display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(220px, 1fr))', gap:8 },
+  actionCard: { display:'flex', flexDirection:'column', gap:5, padding:'10px 12px', border:'1px solid #e2e8f0', borderRadius:3, background:'#f8fafb', color:'#10202e', textDecoration:'none' },
+  actionPriority: { alignSelf:'flex-start', color:'#fff', borderRadius:2, padding:'2px 6px', fontSize:9, fontWeight:800, textTransform:'uppercase' },
+  actionCardTitle: { fontSize:12, lineHeight:1.35 },
+  actionCardDetail: { fontSize:10.5, color:'#667788' },
+  actionCardLink: { display:'inline-flex', alignItems:'center', gap:3, fontSize:10.5, color:'#0f5a8a', marginTop:3 },
   kpiGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 16 },
   kpiCard: { display: 'block', background: '#ffffff', border: '1px solid #d8dee6', borderRadius: 4, padding: '15px 18px' },
   kpiLabel: { fontSize: 11, fontWeight: 700, color: '#516172', textTransform: 'uppercase', letterSpacing: '0.04em' },

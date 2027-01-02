@@ -29,6 +29,7 @@ export default function StaffDashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [actions, setActions] = useState([]);
 
   const loadWorkbench = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -36,10 +37,11 @@ export default function StaffDashboard() {
     setError('');
 
     try {
-      const [dashRes, poRes, shipRes] = await Promise.allSettled([
+      const [dashRes, poRes, shipRes, actionRes] = await Promise.allSettled([
         API.get('/dashboard'),
         API.get('/purchases'),
         API.get('/shipments'),
+        API.get('/dashboard/action-inbox'),
       ]);
 
       if (dashRes.status === 'fulfilled') {
@@ -57,6 +59,7 @@ export default function StaffDashboard() {
 
       setPurchases(poRes.status === 'fulfilled' ? (poRes.value.data.items || []) : []);
       setShipments(shipRes.status === 'fulfilled' ? (shipRes.value.data.items || []) : []);
+      setActions(actionRes.status === 'fulfilled' ? (actionRes.value.data.items || []) : []);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -135,6 +138,30 @@ export default function StaffDashboard() {
           </div>
         </Link>
       </section>
+
+      {actions.length > 0 && (
+        <section style={s.actionInbox}>
+          <div style={s.actionInboxHeader}>
+            <strong style={s.actionInboxTitle}>Action Inbox</strong>
+            <span style={s.actionInboxCount}>{actions.length} exceptions</span>
+          </div>
+          <div style={s.actionInboxGrid}>
+            {actions.slice(0, 8).map((action) => (
+              <Link key={`${action.type}-${action.reference_id}`} to={action.link} style={s.actionCard}>
+                <span style={{
+                  ...s.actionPriority,
+                  background: action.priority === 'critical' ? '#b42318'
+                    : action.priority === 'high' ? '#b45309'
+                    : action.priority === 'medium' ? '#0f5a8a'
+                    : '#516172',
+                }}>{action.priority}</span>
+                <strong style={s.actionCardTitle}>{action.title}</strong>
+                <span style={s.actionCardDetail}>{action.detail}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Queues */}
       <section style={s.twoCol}>
@@ -311,6 +338,15 @@ const s = {
   wlLabel: { fontSize: 11, fontWeight: 700, color: '#516172', textTransform: 'uppercase', letterSpacing: '0.04em' },
   wlValue: { fontSize: 26, fontWeight: 700, color: '#10202e', lineHeight: 1.15, margin: '6px 0 4px' },
   wlMeta: { fontSize: 11, color: '#667788' },
+  actionInbox: { background:'#ffffff', border:'1px solid #d8dee6', borderRadius:3, padding:14, marginBottom:14 },
+  actionInboxHeader: { display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:10 },
+  actionInboxTitle: { fontSize:13, color:'#10202e' },
+  actionInboxCount: { fontSize:11, color:'#667788' },
+  actionInboxGrid: { display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(220px, 1fr))', gap:8 },
+  actionCard: { display:'flex', flexDirection:'column', gap:5, padding:'10px 12px', border:'1px solid #e2e8f0', borderRadius:3, background:'#f8fafb', textDecoration:'none', color:'#10202e' },
+  actionPriority: { alignSelf:'flex-start', color:'#fff', borderRadius:2, padding:'2px 6px', fontSize:9, fontWeight:800, textTransform:'uppercase' },
+  actionCardTitle: { fontSize:12, lineHeight:1.35 },
+  actionCardDetail: { fontSize:10.5, color:'#667788' },
   twoCol: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(430px, 1fr))', gap: 14, marginBottom: 14 },
   panelHeader: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, padding: '13px 16px', borderBottom: '1px solid #e9edf2' },
   panelTitle: { fontSize: 13, fontWeight: 700, color: '#10202e', margin: 0 },

@@ -138,7 +138,7 @@ def get_dashboard_data(current_user):
         GROUP BY i.category
         ORDER BY revenue DESC 
         LIMIT 5
-    """, (org_id, thirty_days_ago,)) or []
+    """, (thirty_days_ago, org_id,)) or []
     
     response = {
         'inventory': {
@@ -173,6 +173,123 @@ def get_dashboard_data(current_user):
 def get_dashboard(current_user):
     data = get_dashboard_data(current_user)
     return jsonify(data)
+
+
+@dashboard_bp.route('/action-inbox', methods=['GET'])
+@token_required
+@tenant_required
+def action_inbox(current_user):
+    org_id = organization_id(current_user)
+    actions = []
+
+    low_stock = query("""
+        SELECT id, name, sku, stock_quantity, reorder_point
+        FROM inventory
+        WHERE organization_id=%s AND is_active=1
+          AND stock_quantity<=reorder_point
+        ORDER BY stock_quantity ASC, name LIMIT 10
+    """, (org_id,))
+    for item in low_stock or []:
+        quantity = float(item.get('stock_quantity') or 0)
+        actions.append({
+            'type': 'low_stock',
+            'priority': 'critical' if quantity <= 0 else 'high',
+            'title': f"{item['name']} needs restocking",
+            'detail': f"{quantity:g} in stock; reorder point {item['reorder_point']}",
+            'link': '/inventory?low_stock=true',
+            'reference_id': item['id'],
+        })
+
+    pending_pos = query("""
+        SELECT id, status, quantity, total_cost
+        FROM purchases
+        WHERE organization_id=%s AND status NOT IN ('Delivered','Cancelled')
+        ORDER BY order_date DESC LIMIT 10
+    """, (org_id,))
+    for purchase in pending_pos or []:
+        actions.append({
+            'type': 'purchase',
+            'priority': 'high',
+            'title': f"Purchase order #{purchase['id']} needs action",
+            'detail': f"{purchase['status']} · quantity {purchase['quantity']} · NPR {float(purchase['total_cost'] or 0):,.2f}",
+            'link': '/purchases',
+            'reference_id': purchase['id'],
+        })
+
+    rfqs = query("""
+        SELECT id, rfq_number, title
+        FROM rfqs
+        WHERE organization_id=%s AND status='published'
+        ORDER BY created_at DESC LIMIT 10
+    """, (org_id,))
+    for rfq in rfqs or []:
+        actions.append({
+            'type': 'rfq',
+            'priority': 'medium',
+            'title': f"{rfq['rfq_number']} is awaiting quotations",
+            'detail': rfq['title'],
+            'link': '/purchases',
+            'reference_id': rfq['id'],
+        })
+
+    invoice_exceptions = query("""
+        SELECT id, invoice_number, amount_variance
+        FROM supplier_invoices
+        WHERE organization_id=%s AND match_status='exception'
+        ORDER BY created_at DESC LIMIT 10
+    """, (org_id,))
+    for invoice in invoice_exceptions or []:
+        actions.append({
+            'type': 'invoice_exception',
+            'priority': 'high',
+            'title': f"Invoice {invoice['invoice_number']} needs review",
+            'detail': f"Amount variance NPR {float(invoice['amount_variance'] or 0):,.2f}",
+            'link': '/invoices',
+            'reference_id': invoice['id'],
+        })
+
+    rtos = query("""
+        SELECT id, return_number, return_type, status
+        FROM order_returns
+        WHERE organization_id=%s AND status IN ('requested','approved')
+        ORDER BY created_at DESC LIMIT 10
+    """, (org_id,))
+    for rto in rtos or []:
+        actions.append({
+            'type': 'return_rto',
+            'priority': 'high',
+            'title': f"{rto['return_type'].upper()} {rto['return_number']} awaiting action",
+            'detail': f"Status: {rto['status']}",
+            'link': '/sales',
+            'reference_id': rto['id'],
+        })
+
+    over_limit = query("""
+        SELECT c.id, c.name, c.credit_limit,
+               COALESCE(SUM(CASE WHEN s.payment_status!='paid' THEN s.total_amount ELSE 0 END),0) AS outstanding
+        FROM customers c
+        LEFT JOIN sales s ON s.customer_id=c.id AND s.organization_id=c.organization_id
+        WHERE c.organization_id=%s
+        GROUP BY c.id, c.name, c.credit_limit
+        HAVING c.credit_limit>0 AND outstanding>c.credit_limit
+        ORDER BY outstanding DESC LIMIT 10
+    """, (org_id,))
+    for customer in over_limit or []:
+        actions.append({
+            'type': 'credit_limit',
+            'priority': 'critical',
+            'title': f"{customer['name']} exceeded credit limit",
+            'detail': f"Outstanding NPR {float(customer['outstanding'] or 0):,.2f}; limit NPR {float(customer['credit_limit'] or 0):,.2f}",
+            'link': '/customers',
+            'reference_id': customer['id'],
+        })
+
+    priority_rank = {'critical':0, 'high':1, 'medium':2, 'low':3}
+    actions.sort(key=lambda item: (priority_rank[item['priority']], item['title']))
+    return jsonify({'items': actions, 'total': len(actions), 'priority_counts': {
+        priority: sum(1 for action in actions if action['priority'] == priority)
+        for priority in ('critical', 'high', 'medium', 'low')
+    }})
 
 
 @dashboard_bp.route('/admin', methods=['GET'])

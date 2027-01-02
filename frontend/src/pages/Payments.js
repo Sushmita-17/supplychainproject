@@ -16,6 +16,7 @@ export default function Payments() {
   const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [settlements, setSettlements] = useState([]);
 
   useEffect(() => {
     let active = true;
@@ -34,6 +35,12 @@ export default function Payments() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
+  }, [reloadKey]);
+
+  useEffect(() => {
+    API.get('/shipments/cod-settlements')
+      .then(response => setSettlements(response.data.items || []))
+      .catch(() => {});
   }, [reloadKey]);
 
   const filteredItems = items.filter(item => {
@@ -63,6 +70,36 @@ export default function Payments() {
         <article style={s.metric}><span>Pending</span><strong>{money(stats.pending_amount)}</strong></article>
         <article style={s.metric}><span>Failed</span><strong>{Number(stats.failed_count) || 0}</strong></article>
         <article style={s.metric}><span>Transactions</span><strong>{items.length}</strong></article>
+      </section>
+
+      <section style={s.panel}>
+        <div style={{ padding:'12px 14px', borderBottom:'1px solid #e2e8f0' }}>
+          <strong style={{ fontSize:13, color:'#10202e' }}>Courier COD Settlements</strong>
+        </div>
+        {settlements.length === 0 ? (
+          <div style={s.empty}>No COD settlements yet.</div>
+        ) : (
+          <div style={s.scroll}>
+            <table style={s.table}>
+              <thead>
+                <tr>{['Settlement','Courier','Date','Collected','Deductions','Net Payable','Status'].map(label => <th key={label} style={s.th}>{label}</th>)}</tr>
+              </thead>
+              <tbody>
+                {settlements.map(settlement => (
+                  <tr key={settlement.id}>
+                    <td style={s.td}><strong>{settlement.settlement_number}</strong></td>
+                    <td style={s.td}>{settlement.courier_name}</td>
+                    <td style={s.td}>{settlement.settlement_date ? dateLabel(settlement.settlement_date) : '—'}</td>
+                    <td style={s.td}>{money(settlement.collected_amount)}</td>
+                    <td style={s.td}>{money(settlement.courier_deductions)}</td>
+                    <td style={s.td}><strong>{money(settlement.net_payable)}</strong></td>
+                    <td style={s.td}>{settlement.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section style={s.toolbar}>

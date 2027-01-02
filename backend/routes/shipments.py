@@ -319,3 +319,179 @@ def shipment_sla(current_user):
             summary['on_time'] += 1
 
     return jsonify({'items': rows or [], 'summary': summary})
+
+
+def _next_cod_settlement_number(org_id):
+    row = query(
+        "SELECT settlement_number FROM cod_settlements "
+        "WHERE organization_id=%s ORDER BY id DESC LIMIT 1",
+        (org_id,),
+        fetchone=True,
+    )
+    if not row:
+        return 'COD-000001'
+    try:
+        number = int(str(row['settlement_number']).split('-')[-1]) + 1
+    except (TypeError, ValueError):
+        number = 1
+    return f"COD-{number:06d}"
+
+
+@shipments_bp.route('/cod-settlements', methods=['GET'])
+@token_required
+@tenant_required
+def list_cod_settlements(current_user):
+    org_id = organization_id(current_user)
+    status = request.args.get('status')
+    sql = """
+        SELECT cs.*, c.name AS courier_name
+        FROM cod_settlements cs
+        JOIN shipment_couriers c ON c.id=cs.courier_id
+        WHERE cs.organization_id=%s
+    """
+    params = [org_id]
+    if status:
+        sql += " AND cs.status=%s"
+        params.append(status)
+    sql += " ORDER BY cs.settlement_date DESC, cs.created_at DESC"
+    items = query(sql, params)
+    return jsonify({'items': items or [], 'total': len(items or [])})
+
+
+@shipments_bp.route('/cod-settlements', methods=['POST'])
+@token_required
+@tenant_required
+def create_cod_settlement(current_user):
+    role = (current_user.get('role') or '').lower()
+    if role not in ('admin', 'staff'):
+        return jsonify({'error': 'Only admin or staff can create COD settlements'}), 403
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+
+    org_id = organization_id(current_user)
+    courier_id = data.get('courier_id')
+    shipment_ids = data.get('shipment_ids') or []
+    courier = query(
+        "SELECT id FROM shipment_couriers "
+        "WHERE id=%s AND organization_id=%s AND is_active=1",
+        (courier_id, org_id),
+        fetchone=True,
+    )
+    if not courier:
+        return jsonify({'error': 'Courier not found'}), 404
+    if not isinstance(shipment_ids, list) or not shipment_ids:
+        return jsonify({'error': 'At least one shipment is required'}), 400
+
+    deductions = float(data.get('courier_deductions') or 0)
+    collected_amount = 0
+    valid_ids = []
+    for shipment_id in shipment_ids:
+        shipment = query(
+            "SELECT id, purchase_id, courier_id FROM shipments "
+            "WHERE id=%s AND organization_id=%s",
+            (shipment_id, org_id),
+            fetchone=True,
+        )
+        if not shipment or shipment.get('courier_id') != courier_id:
+            return jsonify({'error': f'Shipment {shipment_id} is not assigned to this courier'}), 400
+        purchase = query(
+            "SELECT total_cost FROM purchases "
+            "WHERE id=%s AND organization_id=%s",
+            (shipment['purchase_id'], org_id),
+            fetchone=True,
+        )
+        cod_amount = float(purchase['total_cost'] or 0) if purchase else 0
+        collected_amount += cod_amount
+        valid_ids.append((shipment_id, cod_amount))
+
+    net_payable = round(collected_amount - deductions, 2)
+    settlement_id = query(
+        "INSERT INTO cod_settlements "
+        "(organization_id, courier_id, settlement_number, settlement_date, "
+        "collected_amount, courier_deductions, net_payable, status, notes, created_by) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,'draft',%s,%s)",
+        (
+            org_id,
+            courier_id,
+            _next_cod_settlement_number(org_id),
+            data.get('settlement_date'),
+            collected_amount,
+            deductions,
+            net_payable,
+            data.get('notes'),
+            current_user['id'],
+        ),
+        commit=True,
+    )
+
+    for shipment_id, cod_amount in valid_ids:
+        query(
+            "INSERT INTO cod_settlement_shipments "
+            "(organization_id, settlement_id, shipment_id, cod_amount, collected_amount, status) "
+            "VALUES (%s,%s,%s,%s,%s,'pending')",
+            (org_id, settlement_id, shipment_id, cod_amount, cod_amount),
+            commit=True,
+        )
+
+    return jsonify({
+        'message': 'COD settlement created',
+        'id': settlement_id,
+        'collected_amount': collected_amount,
+        'courier_deductions': deductions,
+        'net_payable': net_payable,
+    }), 201
+
+
+@shipments_bp.route('/cod-settlements/<int:settlement_id>/reconcile', methods=['POST'])
+@token_required
+@tenant_required
+def reconcile_cod_settlement(current_user, settlement_id):
+    role = (current_user.get('role') or '').lower()
+    if role not in ('admin', 'staff'):
+        return jsonify({'error': 'Only admin or staff can reconcile COD settlements'}), 403
+
+    org_id = organization_id(current_user)
+    settlement = query(
+        "SELECT * FROM cod_settlements "
+        "WHERE id=%s AND organization_id=%s",
+        (settlement_id, org_id),
+        fetchone=True,
+    )
+    if not settlement:
+        return jsonify({'error': 'COD settlement not found'}), 404
+
+    data = request.get_json(silent=True) or {}
+    shipment_amounts = data.get('shipments') or {}
+    lines = query(
+        "SELECT id, shipment_id, cod_amount FROM cod_settlement_shipments "
+        "WHERE organization_id=%s AND settlement_id=%s",
+        (org_id, settlement_id),
+    )
+    collected_amount = 0
+    for line in lines or []:
+        collected = float(shipment_amounts.get(str(line['shipment_id']), line['cod_amount']) or 0)
+        status = 'collected' if collected >= float(line['cod_amount'] or 0) else 'short'
+        collected_amount += collected
+        query(
+            "UPDATE cod_settlement_shipments SET collected_amount=%s, status=%s "
+            "WHERE id=%s AND organization_id=%s",
+            (collected, status, line['id'], org_id),
+            commit=True,
+        )
+
+    deductions = float(settlement['courier_deductions'] or 0)
+    net_payable = round(collected_amount - deductions, 2)
+    query(
+        "UPDATE cod_settlements SET collected_amount=%s, net_payable=%s, status='reconciled', "
+        "reconciled_by=%s, reconciled_at=NOW() "
+        "WHERE id=%s AND organization_id=%s",
+        (collected_amount, net_payable, current_user['id'], settlement_id, org_id),
+        commit=True,
+    )
+    return jsonify({
+        'message': 'COD settlement reconciled',
+        'collected_amount': collected_amount,
+        'net_payable': net_payable,
+    })

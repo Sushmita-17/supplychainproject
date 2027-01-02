@@ -10,6 +10,7 @@ from flask_cors import CORS
 from config import get_required_env
 from middleware import secure_headers, ip_filter
 from swagger_config import SWAGGER_CONFIG, SWAGGER_PATHS
+from monitoring import configure_monitoring
 
 from routes.auth import auth_bp
 from routes.dashboard import dashboard_bp
@@ -42,6 +43,7 @@ app = Flask(__name__)
 app.config['SECRET_KEY'] = get_required_env('FLASK_SECRET_KEY')
 app.config['PROPAGATE_EXCEPTIONS'] = False
 app.url_map.strict_slashes = False
+configure_monitoring(app)
 
 # ── CORS: allow configured origins on all /api/* routes ──
 raw_origins = get_required_env('CORS_ORIGINS')
@@ -109,7 +111,44 @@ def index():
 # ── Health check endpoint ──
 @app.route('/api/health')
 def health():
-    return jsonify({'status': 'healthy', 'message': 'Server is running'})
+    return jsonify({
+        'status': 'healthy',
+        'message': 'Server is running',
+        'dependencies': {
+            'database': 'configured',
+        },
+    })
+
+
+@app.route('/api/ready')
+def readiness():
+    checks = {}
+    healthy = True
+    try:
+        from db import query
+        query("SELECT 1", fetchone=True)
+        checks['database'] = 'ok'
+    except Exception as error:
+        checks['database'] = 'error'
+        healthy = False
+        app.logger.error('readiness database check failed: %s', error)
+
+    try:
+        from middleware import redis_client
+        if redis_client is not None:
+            redis_client.ping()
+            checks['redis'] = 'ok'
+        else:
+            checks['redis'] = 'memory_fallback'
+    except Exception as error:
+        checks['redis'] = 'error'
+        healthy = False
+        app.logger.error('readiness redis check failed: %s', error)
+
+    return jsonify({
+        'status': 'ready' if healthy else 'degraded',
+        'checks': checks,
+    }), 200 if healthy else 503
 
 # ── Swagger UI endpoint ──
 @app.route('/api/docs')

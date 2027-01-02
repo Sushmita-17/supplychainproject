@@ -619,6 +619,147 @@ def approve_purchase_return(current_user, return_id):
     return jsonify({'message': 'Purchase return approved and stock reversed'})
 
 
+@purchases_bp.route('/<int:id>/landed-cost', methods=['GET'])
+@token_required
+@tenant_required
+def get_landed_costs(current_user, id):
+    org_id = organization_id(current_user)
+    purchase = query(
+        "SELECT id, quantity, unit_cost, total_cost "
+        "FROM purchases WHERE id=%s AND organization_id=%s",
+        (id, org_id),
+        fetchone=True,
+    )
+    if not purchase:
+        return jsonify({'error': 'Purchase order not found'}), 404
+
+    charges = query(
+        "SELECT * FROM purchase_landed_costs "
+        "WHERE organization_id=%s AND purchase_id=%s "
+        "AND status!='cancelled' ORDER BY created_at DESC",
+        (org_id, id),
+    )
+    total_charges = sum(float(row['amount'] or 0) for row in (charges or []))
+    quantity = float(purchase['quantity'] or 0)
+    allocated_per_unit = round(total_charges / quantity, 2) if quantity > 0 else 0
+    return jsonify({
+        'purchase': purchase,
+        'charges': charges or [],
+        'total_charges': total_charges,
+        'allocated_per_unit': allocated_per_unit,
+    })
+
+
+@purchases_bp.route('/<int:id>/landed-cost', methods=['POST'])
+@token_required
+@tenant_required
+def add_landed_cost(current_user, id):
+    org_id = organization_id(current_user)
+    role = (current_user.get('role') or '').lower()
+    if role not in ('admin', 'staff'):
+        return jsonify({'error': 'Only admin or staff can add landed costs'}), 403
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid JSON payload'}), 400
+
+    purchase = query(
+        "SELECT id, product_id, quantity, unit_cost "
+        "FROM purchases WHERE id=%s AND organization_id=%s",
+        (id, org_id),
+        fetchone=True,
+    )
+    if not purchase:
+        return jsonify({'error': 'Purchase order not found'}), 404
+
+    charge_type = str(data.get('charge_type') or '').strip().lower()
+    allowed_types = {'freight', 'customs', 'duty', 'insurance', 'transport', 'other'}
+    if charge_type not in allowed_types:
+        return jsonify({'error': 'Invalid landed-cost charge type'}), 400
+
+    amount = float(data.get('amount') or 0)
+    if amount <= 0:
+        return jsonify({'error': 'Landed-cost amount must be greater than zero'}), 400
+
+    charge_id = query(
+        "INSERT INTO purchase_landed_costs "
+        "(organization_id, purchase_id, charge_type, description, currency, amount, "
+        "allocation_method, status, created_by) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,'draft',%s)",
+        (
+            org_id,
+            id,
+            charge_type,
+            data.get('description'),
+            data.get('currency', 'NPR'),
+            amount,
+            data.get('allocation_method', 'quantity'),
+            current_user['id'],
+        ),
+        commit=True,
+    )
+    return jsonify({'message': 'Landed cost added', 'id': charge_id}), 201
+
+
+@purchases_bp.route('/<int:id>/landed-cost/allocate', methods=['POST'])
+@token_required
+@tenant_required
+def allocate_landed_cost(current_user, id):
+    org_id = organization_id(current_user)
+    role = (current_user.get('role') or '').lower()
+    if role not in ('admin', 'staff'):
+        return jsonify({'error': 'Only admin or staff can allocate landed costs'}), 403
+
+    purchase = query(
+        "SELECT id, product_id, quantity, unit_cost "
+        "FROM purchases WHERE id=%s AND organization_id=%s",
+        (id, org_id),
+        fetchone=True,
+    )
+    if not purchase:
+        return jsonify({'error': 'Purchase order not found'}), 404
+
+    quantity = float(purchase['quantity'] or 0)
+    if quantity <= 0:
+        return jsonify({'error': 'Purchase quantity must be greater than zero'}), 400
+
+    charges = query(
+        "SELECT id, amount FROM purchase_landed_costs "
+        "WHERE organization_id=%s AND purchase_id=%s "
+        "AND status!='cancelled'",
+        (org_id, id),
+    )
+    total_charges = sum(float(charge['amount'] or 0) for charge in (charges or []))
+    allocated_per_unit = round(total_charges / quantity, 2)
+    base_unit_cost = float(purchase['unit_cost'] or 0)
+    landed_unit_cost = round(base_unit_cost + allocated_per_unit, 2)
+
+    for charge in (charges or []):
+        charge_amount = float(charge['amount'] or 0)
+        query(
+            "UPDATE purchase_landed_costs SET allocated_amount=%s, status='allocated' "
+            "WHERE id=%s AND organization_id=%s",
+            (charge_amount, charge['id'], org_id),
+            commit=True,
+        )
+
+    if purchase.get('product_id'):
+        query(
+            "UPDATE inventory SET cost=%s "
+            "WHERE id=%s AND organization_id=%s",
+            (landed_unit_cost, purchase['product_id'], org_id),
+            commit=True,
+        )
+
+    return jsonify({
+        'message': 'Landed cost allocated',
+        'total_charges': total_charges,
+        'allocated_per_unit': allocated_per_unit,
+        'base_unit_cost': base_unit_cost,
+        'landed_unit_cost': landed_unit_cost,
+    })
+
+
 @purchases_bp.route('/<int:id>', methods=['DELETE'])
 @token_required
 def delete(current_user, id):

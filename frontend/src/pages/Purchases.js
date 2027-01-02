@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import API from '../utils/api';
+import { formatMoney } from '../config/brand';
 
 const STATUS_COLORS = {
   Pending:'#f59e0b', Confirmed:'#3b82f6',
@@ -300,6 +301,8 @@ export default function Purchases() {
   const [invoiceFor,  setInvoiceFor]  = useState(null);
   const [returnFor,   setReturnFor]   = useState(null);
   const [returns,     setReturns]     = useState({});
+  const [landedCosts, setLandedCosts] = useState({});
+  const [landedFor,   setLandedFor]   = useState(null);
   const [form,        setForm]        = useState({ product_id:'', supplier_id:'', quantity:1, unit_cost:0, expected_delivery:'' });
   const [loading,     setLoading]     = useState(true);
   const [saving,      setSaving]      = useState(false);
@@ -460,6 +463,53 @@ export default function Purchases() {
     }
   };
 
+  const openLandedCost = async (purchase) => {
+    setLandedFor(purchase);
+    try {
+      const response = await API.get(`/purchases/${purchase.id}/landed-cost`);
+      setLandedCosts((current) => ({ ...current, [purchase.id]: response.data }));
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not load landed cost');
+    }
+  };
+
+  const addLandedCost = async (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setSaving(true);
+    try {
+      await API.post(`/purchases/${landedFor.id}/landed-cost`, {
+        charge_type: formData.get('charge_type'),
+        description: formData.get('description'),
+        currency: formData.get('currency'),
+        amount: Number(formData.get('amount')),
+        allocation_method: formData.get('allocation_method'),
+      });
+      const response = await API.get(`/purchases/${landedFor.id}/landed-cost`);
+      setLandedCosts((current) => ({ ...current, [landedFor.id]: response.data }));
+      toast.success('Landed cost added');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not add landed cost');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const allocateLandedCost = async () => {
+    setSaving(true);
+    try {
+      const response = await API.post(`/purchases/${landedFor.id}/landed-cost/allocate`);
+      toast.success(`Allocated at ${formatMoney(response.data.landed_unit_cost, { decimals: 2 })} per unit`);
+      const landed = await API.get(`/purchases/${landedFor.id}/landed-cost`);
+      setLandedCosts((current) => ({ ...current, [landedFor.id]: landed.data }));
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not allocate landed cost');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const fmt = n => `$${Number(n||0).toFixed(2)}`;
 
   return (
@@ -552,6 +602,7 @@ export default function Purchases() {
                   <td style={s.td}>
                     <button type="button" onClick={() => openReceive(p)} style={s.invBtn}>Receive</button>
                     <button type="button" onClick={() => openReturn(p)} style={{ ...s.invBtn, marginLeft:6 }}>Return</button>
+                    <button type="button" onClick={() => openLandedCost(p)} style={{ ...s.invBtn, marginLeft:6 }}>Landed Cost</button>
                     <select value={p.status} onChange={e => updateStatus(p.id, e.target.value)} style={{ ...s.sel, marginLeft:6 }}>
                       {['Pending','Confirmed','Shipped','Delivered','Cancelled'].map(st =>
                         <option key={st}>{st}</option>
@@ -612,6 +663,77 @@ export default function Purchases() {
               </div>
               <button type="submit" style={s.saveBtn} disabled={saving}>{saving ? 'Creating...' : 'Create RFQ Draft'}</button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {landedFor && (
+        <div style={s.overlay} onClick={(event) => event.target === event.currentTarget && setLandedFor(null)}>
+          <div style={s.modal}>
+            <div style={s.mh}>
+              <h3 style={s.mt}>Landed Cost — PO #{landedFor.id}</h3>
+              <button type="button" onClick={() => setLandedFor(null)} style={s.cb}>✕</button>
+            </div>
+            <div style={s.mf}>
+              <div style={s.totalPreview}>
+                PO Quantity: {landedFor.quantity} ·
+                Total Charges: {formatMoney(landedCosts[landedFor.id]?.total_charges || 0, { decimals:2 })} ·
+                Per Unit: {formatMoney(landedCosts[landedFor.id]?.allocated_per_unit || 0, { decimals:2 })}
+              </div>
+              <div style={{ maxHeight:180, overflowY:'auto' }}>
+                {(landedCosts[landedFor.id]?.charges || []).map((charge) => (
+                  <div key={charge.id} style={{ display:'flex', justifyContent:'space-between', gap:10, padding:'8px 0', borderBottom:'1px solid #334155', fontSize:12, color:'#cbd5e1' }}>
+                    <span>{charge.charge_type}</span>
+                    <strong>{formatMoney(charge.amount, { decimals:2 })}</strong>
+                  </div>
+                ))}
+                {!(landedCosts[landedFor.id]?.charges || []).length && (
+                  <div style={{ padding:'12px 0', color:'#94a3b8', fontSize:12 }}>No landed-cost charges.</div>
+                )}
+              </div>
+              <form onSubmit={addLandedCost} style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
+                <div style={s.field}>
+                  <label style={s.label}>Charge Type</label>
+                  <select name="charge_type" style={s.input} required>
+                    <option value="freight">Freight</option>
+                    <option value="customs">Customs</option>
+                    <option value="duty">Duty</option>
+                    <option value="insurance">Insurance</option>
+                    <option value="transport">Transport</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div style={s.field}>
+                  <label style={s.label}>Amount</label>
+                  <input name="amount" style={s.input} type="number" min="0.01" step="0.01" required />
+                </div>
+                <div style={s.field}>
+                  <label style={s.label}>Currency</label>
+                  <select name="currency" style={s.input}>
+                    <option value="NPR">NPR</option>
+                    <option value="USD">USD</option>
+                  </select>
+                </div>
+                <div style={s.field}>
+                  <label style={s.label}>Allocation</label>
+                  <select name="allocation_method" style={s.input}>
+                    <option value="quantity">By quantity</option>
+                    <option value="value">By value</option>
+                    <option value="equal">Equal</option>
+                  </select>
+                </div>
+                <div style={{ ...s.field, gridColumn:'1 / -1' }}>
+                  <label style={s.label}>Description</label>
+                  <input name="description" style={s.input} />
+                </div>
+                <button type="submit" style={{ ...s.saveBtn, gridColumn:'1 / -1' }} disabled={saving}>
+                  {saving ? 'Adding...' : 'Add Charge'}
+                </button>
+              </form>
+              <button type="button" onClick={allocateLandedCost} style={s.saveBtn} disabled={saving}>
+                Allocate to Inventory Cost
+              </button>
+            </div>
           </div>
         </div>
       )}
